@@ -7,6 +7,7 @@ import FillOptions from './FillOptions'
 import PdfCheckOptions from './PdfCheckOptions'
 import PdfCheckReport from './PdfCheckReport'
 import RefreshOptions from './RefreshOptions'
+import RepoFindOptions from './RepoFindOptions'
 import ServerBackups from './ServerBackups'
 import { runSummary } from './maintenance'
 import type { MaintenanceOp, MaintenanceOverview, MaintenanceSchedule } from './types'
@@ -150,6 +151,7 @@ export default function MaintenanceSettings() {
                       {op.id === 'pdf-check' && op.last && <PdfCheckReport />}
                       {op.id === 'complete-metadata' && <FillOptions />}
                       {op.id === 'metadata-refresh' && <RefreshOptions />}
+                      {op.id === 'find-repos' && <RepoFindOptions />}
                     </td>
                     <td className="nowrap">
                       <label className="check">

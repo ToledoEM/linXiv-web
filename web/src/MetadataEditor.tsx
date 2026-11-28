@@ -137,6 +137,18 @@ function Compare({
   )
 }
 
+const repoLines = (p: Paper, kind: 'code' | 'data') =>
+  (p.repos ?? [])
+    .filter((r) => r.kind === kind)
+    .map((r) => r.url)
+    .join('\n')
+
+const splitLines = (text: string) =>
+  text
+    .split('\n')
+    .map((l) => l.trim())
+    .filter(Boolean)
+
 export default function MetadataEditor({
   paper,
   onSaved,
@@ -147,6 +159,10 @@ export default function MetadataEditor({
   onCancel: () => void
 }) {
   const [form, setForm] = useState<Form>(() => fromPaper(paper))
+  // Confirmed repository links, one per line (saved with the record).
+  const [repoCode, setRepoCode] = useState(() => repoLines(paper, 'code'))
+  const [repoData, setRepoData] = useState(() => repoLines(paper, 'data'))
+  const repos = () => ({ code: splitLines(repoCode), data: splitLines(repoData) })
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
   // Settings default (or "auto" by id/DOI) until the user picks another source.
@@ -185,7 +201,7 @@ export default function MetadataEditor({
     setSaving(true)
     setError('')
     try {
-      await api.saveMetadata(paper.source_id, { ...checked.input, ...extra })
+      await api.saveMetadata(paper.source_id, { ...checked.input, repos: repos(), ...extra })
       await onSaved()
     } catch (err) {
       setError((err as Error).message)
@@ -297,6 +313,28 @@ export default function MetadataEditor({
           <label className="field grow">
             <span>URL</span>
             <input value={form.url} onChange={(e) => set({ url: e.target.value })} />
+          </label>
+        </div>
+        <div className="field-row">
+          <label className="field grow">
+            <span>Code repositories (one per line)</span>
+            <textarea
+              className="mono"
+              rows={Math.min(5, Math.max(2, repoCode.split('\n').length))}
+              value={repoCode}
+              placeholder="https://github.com/owner/repo"
+              onChange={(e) => setRepoCode(e.target.value)}
+            />
+          </label>
+          <label className="field grow">
+            <span>Data repositories (one per line)</span>
+            <textarea
+              className="mono"
+              rows={Math.min(5, Math.max(2, repoData.split('\n').length))}
+              value={repoData}
+              placeholder="10.5281/zenodo.123 or https://…"
+              onChange={(e) => setRepoData(e.target.value)}
+            />
           </label>
         </div>
         <label className="field">

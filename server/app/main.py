@@ -47,8 +47,10 @@ from .routes import (
     notes,
     pdfs,
     projects,
+    repos,
     shared,
     sources,
+    stars,
     system,
     tag_vocab,
     trash,
@@ -239,6 +241,8 @@ def create_app(
     app.include_router(mcp.endpoint)
     # /api/clip/{ping,pdf,bibtex} have their own bearer-token auth (browser add-on).
     app.include_router(clip.endpoint)
+    # GitHub's OAuth redirect back (its one-time state identifies the account).
+    app.include_router(stars.callback)
     guarded = [Depends(require_auth)]
     # Server-wide (logs, activity, updates, system, MCP): admins only. Every login
     # is admin in single-user mode.
@@ -273,6 +277,8 @@ def create_app(
     # Before library: its GET /papers/{id:path} would swallow .../lookup.
     app.include_router(tag_vocab.router, dependencies=guarded)
     app.include_router(metadata.router, dependencies=guarded)
+    app.include_router(repos.router, dependencies=guarded)
+    app.include_router(stars.router, dependencies=guarded)
     app.include_router(library.router, dependencies=guarded)
 
     if settings.static_dir and (settings.static_dir / "index.html").is_file():

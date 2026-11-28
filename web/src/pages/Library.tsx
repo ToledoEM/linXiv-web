@@ -6,6 +6,7 @@ import { useAiEnabled } from '../aiEnabled'
 import BatchMetadata from '../BatchMetadata'
 import BatchTags from '../BatchTags'
 import CopyToMine from '../CopyToMine'
+import { FindReposButton } from '../RepoLinks'
 import { DoiLine, ErrorText, Pager, PaperColGroup, SortHeader, TagCell } from '../components'
 import { paperLabel } from '../format'
 import { loadSort, nextSort, parsePaperSort, saveSort, type PaperSort, type PaperSortKey } from '../paperSort'
@@ -46,6 +47,15 @@ const PDF_FILTERS: { value: PdfFilter; label: string }[] = [
   { value: 'all', label: 'All' },
   { value: 'has', label: 'Has PDF' },
   { value: 'none', label: 'No PDF' },
+]
+
+type RepoFilter = 'all' | 'has' | 'none' | 'candidate'
+
+const REPO_FILTERS: { value: RepoFilter; label: string; title: string }[] = [
+  { value: 'all', label: 'Any repository', title: 'Papers with or without a code/data link' },
+  { value: 'has', label: 'Has repository', title: 'Papers with a confirmed code or data link' },
+  { value: 'none', label: 'No repository', title: 'Papers without a confirmed code or data link' },
+  { value: 'candidate', label: 'Links to review', title: 'Papers with found links waiting for Confirm or Reject' },
 ]
 
 // Same choices as linXiv desktop's Library.
@@ -115,6 +125,8 @@ export default function Library() {
   const tag = params.get('untagged') ? UNTAGGED : (params.get('tag') ?? '')
   const pdfParam = params.get('pdf')
   const pdf: PdfFilter = pdfParam === 'has' || pdfParam === 'none' ? pdfParam : 'all'
+  const repoParam = params.get('repo')
+  const repo: RepoFilter = REPO_FILTERS.some((f) => f.value === repoParam) ? (repoParam as RepoFilter) : 'all'
   const sortParam = params.get('sort')
   const urlSort = SORTS.some((o) => o.value === sortParam) ? sortParam : null
   const colParam = params.get('col')
@@ -138,6 +150,7 @@ export default function Library() {
   }
   const setTag = (v: string) => update({ tag: v && v !== UNTAGGED ? v : null, untagged: v === UNTAGGED ? '1' : null })
   const setPdf = (v: PdfFilter) => update({ pdf: v === 'all' ? null : v })
+  const setRepo = (v: RepoFilter) => update({ repo: v === 'all' ? null : v })
   const setSort = (v: string) => {
     setStored({ server: v, column: null })
     saveSort(SORT_KEY, { server: v, column: null })
@@ -253,6 +266,7 @@ export default function Library() {
             sort: by,
             dir,
             pdf: pdf === 'all' ? undefined : pdf,
+            repo: repo === 'all' ? undefined : repo,
             limit: size,
             offset: (page - 1) * size,
           },
@@ -274,7 +288,7 @@ export default function Library() {
     return () => {
       cancelled = true
     }
-  }, [q, tag, sort, column, pdf, page, size, reload])
+  }, [q, tag, sort, column, pdf, repo, page, size, reload])
 
   const [serverBy, serverDir] = sort.split('_') as [string, 'asc' | 'desc']
   const headerDir = (key: PaperSortKey) =>
@@ -331,6 +345,19 @@ export default function Library() {
               className={pdf === f.value ? 'chip active' : 'chip'}
               aria-pressed={pdf === f.value}
               onClick={() => setPdf(f.value)}
+            >
+              {f.label}
+            </button>
+          ))}
+        </div>
+        <div className="chips" role="group" aria-label="Repository filter">
+          {REPO_FILTERS.map((f) => (
+            <button
+              key={f.value}
+              className={repo === f.value ? 'chip active' : 'chip'}
+              aria-pressed={repo === f.value}
+              title={f.title}
+              onClick={() => setRepo(f.value)}
             >
               {f.label}
             </button>
@@ -432,6 +459,7 @@ export default function Library() {
         extra={
           <>
             <ExportBibButton ids={selected} />
+            {library.canWrite && <FindReposButton ids={selected} />}
             {library.shared && <CopyToMine ids={[...selected]} />}
           </>
         }

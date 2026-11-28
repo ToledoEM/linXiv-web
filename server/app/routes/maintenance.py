@@ -33,6 +33,10 @@ from ..pdf_check import (
 )
 from ..pdf_check import OPTIONS_SETTING as PDF_CHECK_OPTIONS
 from ..pdf_check import REPORT as PDF_CHECK
+from ..repo_find import OPTIONS_SETTING as REPOS_OPTIONS
+from ..repo_find import SCOPES as REPOS_SCOPES
+from ..repo_find import STALE_DAYS
+from ..repo_find import options_from as repos_options_from
 from ..tsv import tsv_response
 from .metadata import ID_SOURCES
 
@@ -258,3 +262,22 @@ async def set_refresh_options(request: Request, body: RefreshOptionsIn):
         raise HTTPException(status_code=400, detail=f"unknown scope: {body.scope}")
     await _maint(request).save_setting(REFRESH_OPTIONS, {"scope": body.scope})
     return await refresh_options(request)
+
+
+@router.get("/find-repos/options")
+async def repos_options(request: Request):
+    """Which papers "Find repositories" searches: `unchecked` (never searched)
+    or `stale` (also those searched more than `stale_days` ago)."""
+    return {
+        **repos_options_from(await _maint(request).stored()),
+        "all_scopes": list(REPOS_SCOPES),
+        "stale_days": STALE_DAYS,
+    }
+
+
+@router.put("/find-repos/options")
+async def set_repos_options(request: Request, body: RefreshOptionsIn):
+    if body.scope not in REPOS_SCOPES:
+        raise HTTPException(status_code=400, detail=f"unknown scope: {body.scope}")
+    await _maint(request).save_setting(REPOS_OPTIONS, {"scope": body.scope})
+    return await repos_options(request)
