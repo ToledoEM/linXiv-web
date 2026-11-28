@@ -280,9 +280,15 @@ class AddRepoIn(BaseModel):
     url: str = Field(min_length=3, max_length=500)
 
 
+# One part of `owner/name` (GitHub allows up to 100 characters). Checked per part
+# with a bounded quantifier, so a long input can't make the match slow.
+_PART = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,99}")
+
+
 def _full_name(raw: str) -> str | None:
     text = raw.strip()
-    if re.fullmatch(r"[A-Za-z0-9][\w.-]*/[A-Za-z0-9][\w.-]*", text):
+    owner, sep, name = text.partition("/")
+    if sep and "/" not in name and _PART.fullmatch(owner) and _PART.fullmatch(name):
         text = f"https://github.com/{text}"
     canon = normalize(text)
     return github_name(canon.url) if canon else None

@@ -542,3 +542,13 @@ def test_every_column_sorts_both_ways_empty_last(tmp_path):
     assert order("lists")[0] == c
     assert order("starred") == [a, c, b]
     assert order("readme")[0] == a
+
+
+def test_owner_name_check():
+    from app.routes.stars import _full_name
+
+    assert _full_name("lab/tool") == "lab/tool"
+    assert _full_name(" https://github.com/lab/tool.git ") == "lab/tool"
+    assert _full_name("lab/tool/extra") is None
+    assert _full_name("0" * 499 + "/") is None
+    assert _full_name("a" * 101 + "/x") is None
