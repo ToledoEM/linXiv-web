@@ -6,7 +6,7 @@
 [![Release](https://img.shields.io/github/v/release/ToledoEM/linXiv-web)](https://github.com/ToledoEM/linXiv-web/releases)
 [![License](https://img.shields.io/github/license/ToledoEM/linXiv-web)](LICENSE)
 [![Image](https://img.shields.io/badge/ghcr.io-linxiv--web-blue?logo=docker)](https://github.com/ToledoEM/linXiv-web/pkgs/container/linxiv-web)
-[![linXiv](https://img.shields.io/badge/linXiv-v0.7.1-informational)](https://github.com/linxiv-dev/linXiv/releases/tag/v0.7.1)
+[![linXiv](https://img.shields.io/badge/linXiv-v0.7.4-informational)](https://github.com/linxiv-dev/linXiv/releases/tag/v0.7.4)
 
 linXiv-web is a browser UI for [linXiv](https://github.com/linxiv-dev/linXiv). You can search arXiv, OpenAlex and Crossref, add papers to a library, tag them, organize them into projects and reading lists, read and highlight their PDFs, and take notes.
 
@@ -58,9 +58,10 @@ Like `linxiv-headless`, the server refuses to start if it binds to a non-loopbac
 
 | linXiv-web | linXiv CLI / MCP |
 |---|---|
+| 0.2.x | v0.7.4 |
 | 0.1.x | v0.7.1 |
 
-The image builds `linxiv` and `linxiv-mcp` from upstream source at the `LINXIV_REF` build arg (default `v0.7.1`).
+The image builds `linxiv` and `linxiv-mcp` from upstream source at the `LINXIV_REF` build arg (default `v0.7.4`).
 
 ## Resource usage
 
@@ -114,7 +115,7 @@ services:
       # Replace with the repository's git URL
       context: $PLACEHOLDERFUTUREURL#main
       args:
-        LINXIV_REF: ${LINXIV_REF:-v0.7.1}
+        LINXIV_REF: ${LINXIV_REF:-v0.7.4}
     image: linxiv-web:local
     container_name: linxiv-web
     restart: unless-stopped

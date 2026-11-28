@@ -28,7 +28,7 @@ def _store(fake, stored):
 
 
 async def _tags(_token):
-    return ["0.1.0", "0.2.0"]
+    return ["0.1.0", "9.0.0"]
 
 
 def _checker(fake, fetch=_tags, now=NOW):
@@ -39,7 +39,7 @@ def test_check_stores_result_and_view(fake):
     stored: dict = {"web_update_check": "weekly"}
     _store(fake, stored)
     view = asyncio.run(_checker(fake).check())
-    assert view["latest"] == "0.2.0" and view["update_available"] is True
+    assert view["latest"] == "9.0.0" and view["update_available"] is True
     assert view["mode"] == "weekly" and view["image"] == "ghcr.io/toledoem/linxiv-web"
     assert json.loads(stored["web_update_status"])["checked_at"] == "2026-10-10T12:00:00+00:00"
 
@@ -48,10 +48,10 @@ def test_check_error_keeps_last_latest(fake):
     async def private(_token):
         raise UpdateError("image not readable: the package is private")
 
-    stored = {"web_update_status": json.dumps({"latest": "0.2.0"})}
+    stored = {"web_update_status": json.dumps({"latest": "9.0.0"})}
     _store(fake, stored)
     view = asyncio.run(_checker(fake, fetch=private).check())
-    assert view["error"].startswith("image not readable") and view["latest"] == "0.2.0"
+    assert view["error"].startswith("image not readable") and view["latest"] == "9.0.0"
 
 
 def test_step_schedule(fake):
@@ -105,7 +105,7 @@ def test_update_routes(client, fake, monkeypatch):
     assert client.get("/api/update").json()["latest"] is None
     r = client.post("/api/update/check")
     assert r.status_code == 200 and r.json()["update_available"] is True
-    assert client.get("/api/update").json()["latest"] == "0.2.0"
+    assert client.get("/api/update").json()["latest"] == "9.0.0"
 
 
 def test_settings_update_mode_and_token(client, fake):
