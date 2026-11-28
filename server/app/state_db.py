@@ -3,7 +3,8 @@
 Separate from linXiv's papers.db (which only the CLI touches) and from the
 linxiv settings store. Holds login failures for the throttle, sessions (by
 SHA-256 of their id), the session signing key, the multi-user switch, the
-user accounts and the clip tokens (by SHA-256, per library). Opened per call (one short transaction each), so it is safe
+user accounts, the clip tokens (by SHA-256, per library) and each account's
+GitHub sign-in (token encrypted, app/github_oauth.py). Opened per call (one short transaction each), so it is safe
 from the threadpool.
 
 The server owner's account (`library = 'root'`) keeps no hash of its own: it
@@ -53,6 +54,14 @@ CREATE TABLE IF NOT EXISTS clip_tokens (
     hint TEXT NOT NULL,
     created TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS github_auth (
+    account TEXT PRIMARY KEY,
+    login TEXT NOT NULL,
+    scopes TEXT NOT NULL,
+    token_enc TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    last_used_at TEXT
+);
 """
 
 
@@ -73,6 +82,17 @@ class StateDB:
             if "user_id" not in cols:
                 # NULL = single-user session, which belongs to the server owner.
                 db.execute("ALTER TABLE sessions ADD COLUMN user_id INTEGER")
+            gh_cols = {r[1] for r in db.execute("PRAGMA table_info(github_auth)")}
+            if "method" not in gh_cols:
+                # How the account signed in: OAuth device flow or a pasted token.
+                db.execute(
+                    "ALTER TABLE github_auth ADD COLUMN method TEXT NOT NULL DEFAULT 'oauth'"
+                )
+            if "refresh_enc" not in gh_cols:
+                # Expiring OAuth tokens: the refresh token (encrypted) and when the
+                # access token runs out (epoch seconds); NULL = does not expire.
+                db.execute("ALTER TABLE github_auth ADD COLUMN refresh_enc TEXT")
+                db.execute("ALTER TABLE github_auth ADD COLUMN expires_at REAL")
 
     def _connect(self) -> sqlite3.Connection:
         db = sqlite3.connect(self.path, timeout=5)
@@ -281,6 +301,10 @@ class StateDB:
                 "DELETE FROM clip_tokens WHERE library = (SELECT library FROM users WHERE id = ?)",
                 (user_id,),
             )
+            db.execute(
+                "DELETE FROM github_auth WHERE account = (SELECT library FROM users WHERE id = ?)",
+                (user_id,),
+            )
             db.execute("DELETE FROM users WHERE id = ?", (user_id,))
 
     # --- clip tokens (browser add-on), one per library ---
@@ -310,6 +334,57 @@ class StateDB:
     def drop_clip_token(self, library: str) -> None:
         with closing(self._connect()) as db, db:
             db.execute("DELETE FROM clip_tokens WHERE library = ?", (library,))
+
+    # --- GitHub sign-in (one per account; `account` is the account's library key) ---
+
+    def github_auth(self, account: str) -> dict[str, Any] | None:
+        with closing(self._connect()) as db:
+            row = db.execute(
+                "SELECT login, scopes, token_enc, created_at, last_used_at, method, refresh_enc, "
+                "expires_at FROM github_auth WHERE account = ?",
+                (account,),
+            ).fetchone()
+        if row is None:
+            return None
+        keys = (
+            "login",
+            "scopes",
+            "token_enc",
+            "created_at",
+            "last_used_at",
+            "method",
+            "refresh_enc",
+            "expires_at",
+        )
+        return dict(zip(keys, row, strict=True))
+
+    def set_github_auth(
+        self,
+        account: str,
+        login: str,
+        scopes: str,
+        token_enc: str,
+        method: str = "oauth",
+        refresh_enc: str | None = None,
+        expires_at: float | None = None,
+    ) -> None:
+        with closing(self._connect()) as db, db:
+            db.execute(
+                "INSERT OR REPLACE INTO github_auth (account, login, scopes, token_enc, "
+                "created_at, last_used_at, method, refresh_enc, expires_at) "
+                "VALUES (?, ?, ?, ?, ?, NULL, ?, ?, ?)",
+                (account, login, scopes, token_enc, _now(), method, refresh_enc, expires_at),
+            )
+
+    def touch_github_auth(self, account: str) -> None:
+        with closing(self._connect()) as db, db:
+            db.execute(
+                "UPDATE github_auth SET last_used_at = ? WHERE account = ?", (_now(), account)
+            )
+
+    def delete_github_auth(self, account: str) -> bool:
+        with closing(self._connect()) as db, db:
+            return db.execute("DELETE FROM github_auth WHERE account = ?", (account,)).rowcount > 0
 
 
 def _now() -> str:

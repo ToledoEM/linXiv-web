@@ -242,3 +242,60 @@ def test_settings_repo_sources_and_token(client, lib_fake, monkeypatch):
     body = r.json()
     assert body["settings"]["GITHUB_TOKEN"] == ""
     assert body["github_token"] == {"set": True, "last4": "1234", "source": "settings"}
+
+
+# --- repository links in Edit metadata -------------------------------------------
+
+
+def _meta(**over):
+    body = {"title": "A paper", "authors": ["A"], "published": "2020-01-01", "summary": ""}
+    return {**body, **over}
+
+
+def test_metadata_save_sets_confirmed_repos(client, lib_fake, found):
+    fake = client.app.state.cli
+    fake.on("paper", "repair", result={})
+    # a found candidate and a rejected link exist before the edit
+    client.post(f"/api/papers/{SID}/repos/detect")
+    links = {x["url"]: x for x in client.get(f"/api/papers/{SID}/repos").json()["links"]}
+    zen = links["https://zenodo.org/records/7"]["id"]
+    client.patch(f"/api/papers/{SID}/repos/{zen}", json={"status": "rejected"})
+    client.post(f"/api/papers/{SID}/repos", json={"url": "https://github.com/old/one"})
+
+    r = client.put(
+        f"/api/papers/{SID}/metadata",
+        json=_meta(
+            repos={
+                "code": ["github.com/Lab/New.git", "  ", "https://github.com/a/one"],
+                "data": ["10.5281/zenodo.7"],
+            }
+        ),
+    )
+    assert r.status_code == 200, r.text
+    got = {
+        x["url"]: (x["status"], x["kind"])
+        for x in client.get(f"/api/papers/{SID}/repos").json()["links"]
+    }
+    assert got == {
+        "https://github.com/Lab/New": ("confirmed", "code"),
+        # the candidate typed in is confirmed; the rejected one typed in too
+        "https://github.com/a/one": ("confirmed", "code"),
+        "https://zenodo.org/records/7": ("confirmed", "data"),
+    }  # old/one (confirmed, not listed) is gone
+
+    # without `repos` nothing changes
+    client.put(f"/api/papers/{SID}/metadata", json=_meta())
+    assert len(client.get(f"/api/papers/{SID}/repos").json()["links"]) == 3
+    # an invalid line refuses the save before anything is written
+    repairs = len([c for c in fake.calls if c[:2] == ["paper", "repair"]])
+    bad = client.put(f"/api/papers/{SID}/metadata", json=_meta(repos={"code": ["not a link"]}))
+    assert bad.status_code == 400 and "not a repository link" in bad.json()["detail"]
+    assert len([c for c in fake.calls if c[:2] == ["paper", "repair"]]) == repairs
+
+
+def test_metadata_save_keeps_candidates(client, lib_fake, found):
+    client.app.state.cli.on("paper", "repair", result={})
+    client.post(f"/api/papers/{SID}/repos/detect")
+    client.put(f"/api/papers/{SID}/metadata", json=_meta(repos={"code": [], "data": []}))
+    statuses = [x["status"] for x in client.get(f"/api/papers/{SID}/repos").json()["links"]]
+    assert statuses == ["candidate", "candidate"]

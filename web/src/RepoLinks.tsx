@@ -1,8 +1,8 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import { useEffect, useState } from 'react'
 import { api } from './api'
 import { ErrorText } from './components'
 import { hostLabel, ORIGINS } from './repoLabels'
-import type { RepoKind, RepoLink } from './types'
+import type { RepoLink } from './types'
 
 function LinkLabel({ link }: { link: RepoLink }) {
   return (
@@ -16,18 +16,17 @@ function LinkLabel({ link }: { link: RepoLink }) {
 }
 
 /**
- * Paper page: confirmed code and data links, a form to add one by hand, and a
- * search whose results wait here for Confirm or Reject. A rejected link turns
- * into Undo in place; older rejected links can be restored from the list below.
+ * Paper page, under the metadata: "Find repositories" and the links a search
+ * found, each waiting for Confirm or Reject. A rejected link turns into Undo in
+ * place; older rejected links can be restored from the list below. Confirmed
+ * links are metadata: shown in the metadata block, edited in Edit metadata.
  */
-export default function RepoLinks({ sourceId, readOnly }: { sourceId: string; readOnly: boolean }) {
+export default function RepoLinks({ sourceId, onChanged }: { sourceId: string; onChanged: () => void }) {
   const [links, setLinks] = useState<RepoLink[] | null>(null)
   const [error, setError] = useState<string>()
   const [busy, setBusy] = useState(false)
   const [searching, setSearching] = useState(false)
   const [note, setNote] = useState<string>()
-  const [url, setUrl] = useState('')
-  const [kind, setKind] = useState<RepoKind | ''>('')
   // Rejected in this visit: still shown where they were, with Undo.
   const [justRejected, setJustRejected] = useState<Set<number>>(new Set())
 
@@ -43,40 +42,24 @@ export default function RepoLinks({ sourceId, readOnly }: { sourceId: string; re
     }
   }, [sourceId])
 
-  const act = async (work: () => Promise<{ links: RepoLink[] }>) => {
+  const setStatus = async (link: RepoLink, status: RepoLink['status']) => {
     setBusy(true)
     setError(undefined)
     try {
-      setLinks((await work()).links)
-    } catch (e) {
-      setError(String((e as Error).message ?? e))
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  const setStatus = (link: RepoLink, status: RepoLink['status']) =>
-    act(async () => {
       const out = await api.updateRepoLink(sourceId, link.id, { status })
+      setLinks(out.links)
       setJustRejected((prev) => {
         const next = new Set(prev)
         if (status === 'rejected' && link.status === 'candidate') next.add(link.id)
         else next.delete(link.id)
         return next
       })
-      return out
-    })
-
-  const add = (e: FormEvent) => {
-    e.preventDefault()
-    const value = url.trim()
-    if (!value) return
-    void act(async () => {
-      const out = await api.addRepoLink(sourceId, value, kind || undefined)
-      setUrl('')
-      setKind('')
-      return out
-    })
+      if (status === 'confirmed' || link.status === 'confirmed') onChanged()
+    } catch (e) {
+      setError(String((e as Error).message ?? e))
+    } finally {
+      setBusy(false)
+    }
   }
 
   const search = async () => {
@@ -94,148 +77,69 @@ export default function RepoLinks({ sourceId, readOnly }: { sourceId: string; re
     }
   }
 
-  if (links === null) return error ? <ErrorText error={error} /> : <p className="muted small">Loading…</p>
-
-  const confirmed = links.filter((l) => l.status === 'confirmed')
-  const review = links.filter((l) => l.status === 'candidate' || justRejected.has(l.id))
-  const rejected = links.filter((l) => l.status === 'rejected' && !justRejected.has(l.id))
+  const review = (links ?? []).filter((l) => l.status === 'candidate' || justRejected.has(l.id))
+  const rejected = (links ?? []).filter((l) => l.status === 'rejected' && !justRejected.has(l.id))
 
   return (
     <div className="repo-links">
-      {confirmed.length === 0 && <p className="muted small">No code or data repository linked.</p>}
-      {(['code', 'data'] as const).map((k) => {
-        const rows = confirmed.filter((l) => l.kind === k)
-        if (!rows.length) return null
-        return (
-          <dl className="meta" key={k}>
-            <dt>{k === 'code' ? 'Code' : 'Data'}</dt>
-            <dd>
-              <ul className="plain">
-                {rows.map((l) => (
-                  <li key={l.id}>
-                    <LinkLabel link={l} />
-                    {!readOnly && (
-                      <>
-                        {' '}
-                        <button
-                          className="link small"
-                          disabled={busy}
-                          title={`Mark as ${k === 'code' ? 'data' : 'code'}`}
-                          onClick={() =>
-                            void act(() =>
-                              api.updateRepoLink(sourceId, l.id, {
-                                kind: k === 'code' ? 'data' : 'code',
-                              }),
-                            )
-                          }
-                        >
-                          {k === 'code' ? 'Is data' : 'Is code'}
-                        </button>{' '}
-                        <button
-                          className="link small"
-                          disabled={busy}
-                          onClick={() => void act(() => api.deleteRepoLink(sourceId, l.id))}
-                        >
-                          Remove
-                        </button>
-                      </>
-                    )}
-                  </li>
-                ))}
-              </ul>
-            </dd>
-          </dl>
-        )
-      })}
-
-      {!readOnly && (
-        <>
-          {review.length > 0 && (
-            <div className="repo-review">
-              <h4>Links to review</h4>
-              <ul className="plain">
-                {review.map((l) => (
-                  <li key={l.id}>
-                    <div>
-                      <LinkLabel link={l} /> <span className="muted small">({l.kind})</span>
-                    </div>
-                    <div className="muted small">
-                      {ORIGINS[l.origin] ?? l.origin}
-                      {l.evidence ? `: ${l.evidence}` : ''}
-                    </div>
-                    <div className="actions">
-                      {justRejected.has(l.id) ? (
-                        <>
-                          <span className="muted small">Rejected.</span>
-                          <button disabled={busy} onClick={() => void setStatus(l, 'candidate')}>
-                            Undo
-                          </button>
-                        </>
-                      ) : (
-                        <>
-                          <button disabled={busy} onClick={() => void setStatus(l, 'confirmed')}>
-                            Confirm
-                          </button>
-                          <button disabled={busy} onClick={() => void setStatus(l, 'rejected')}>
-                            Reject
-                          </button>
-                        </>
-                      )}
-                    </div>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          )}
-
-          <div className="actions">
-            <button disabled={busy || searching} onClick={() => void search()}>
-              {searching ? 'Searching…' : 'Find repositories'}
-            </button>
-            {note && <span className="muted small">{note}</span>}
-          </div>
-
-          <form className="repo-add" onSubmit={add}>
-            <label>
-              Add a link
-              <input
-                type="text"
-                value={url}
-                onChange={(e) => setUrl(e.target.value)}
-                placeholder="https://github.com/owner/repo or 10.5281/zenodo.123"
-                maxLength={500}
-              />
-            </label>
-            <label>
-              Kind
-              <select value={kind} onChange={(e) => setKind(e.target.value as RepoKind | '')}>
-                <option value="">Auto</option>
-                <option value="code">Code</option>
-                <option value="data">Data</option>
-              </select>
-            </label>
-            <button type="submit" disabled={busy || !url.trim()}>
-              Add
-            </button>
-          </form>
-
-          {rejected.length > 0 && (
-            <details className="repo-rejected">
-              <summary>Rejected ({rejected.length})</summary>
-              <p className="muted small">Searches skip these links. Restore one to review it again.</p>
-              <ul className="plain">
-                {rejected.map((l) => (
-                  <li key={l.id}>
-                    <LinkLabel link={l} />{' '}
-                    <button className="link small" disabled={busy} onClick={() => void setStatus(l, 'candidate')}>
-                      Restore
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            </details>
-          )}
-        </>
+      <div className="actions">
+        <button disabled={busy || searching || links === null} onClick={() => void search()}>
+          {searching ? 'Searching…' : 'Find repositories'}
+        </button>
+        <span className="muted small">{note ?? 'Code and data links are edited in Edit metadata.'}</span>
+      </div>
+      {review.length > 0 && (
+        <div className="repo-review">
+          <h4>Links to review</h4>
+          <ul className="plain">
+            {review.map((l) => (
+              <li key={l.id}>
+                <div>
+                  <LinkLabel link={l} /> <span className="muted small">({l.kind})</span>
+                </div>
+                <div className="muted small">
+                  {ORIGINS[l.origin] ?? l.origin}
+                  {l.evidence ? `: ${l.evidence}` : ''}
+                </div>
+                <div className="actions">
+                  {justRejected.has(l.id) ? (
+                    <>
+                      <span className="muted small">Rejected.</span>
+                      <button disabled={busy} onClick={() => void setStatus(l, 'candidate')}>
+                        Undo
+                      </button>
+                    </>
+                  ) : (
+                    <>
+                      <button disabled={busy} onClick={() => void setStatus(l, 'confirmed')}>
+                        Confirm
+                      </button>
+                      <button disabled={busy} onClick={() => void setStatus(l, 'rejected')}>
+                        Reject
+                      </button>
+                    </>
+                  )}
+                </div>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {rejected.length > 0 && (
+        <details className="repo-rejected">
+          <summary>Rejected ({rejected.length})</summary>
+          <p className="muted small">Searches skip these links. Restore one to review it again.</p>
+          <ul className="plain">
+            {rejected.map((l) => (
+              <li key={l.id}>
+                <LinkLabel link={l} />{' '}
+                <button className="link small" disabled={busy} onClick={() => void setStatus(l, 'candidate')}>
+                  Restore
+                </button>
+              </li>
+            ))}
+          </ul>
+        </details>
       )}
       <ErrorText error={error} />
     </div>

@@ -524,8 +524,9 @@ async def detect(paper: dict, ctx: Context, pdf: Path | None, known: set[str]) -
 
 
 async def context(app: FastAPI, lib: Library) -> Context:
-    """Token (server-wide, root library or env), contact address and switched-off
-    sources (the library's own settings)."""
+    """Token (the account's GitHub sign-in, else the server-wide one from the
+    root library or env), contact address and switched-off sources (the
+    library's own settings)."""
     from .routes.metadata import mailto_from
     from .routes.user_settings import secret
 
@@ -540,8 +541,11 @@ async def context(app: FastAPI, lib: Library) -> Context:
         root = {}
     stored = stored if isinstance(stored, dict) else {}
     root = root if isinstance(root, dict) else {}
+    from . import github_oauth
+
+    # The account's own GitHub sign-in first (its library key), then the server's token.
     return Context(
-        token=secret(root, TOKEN_KEY)[0],
+        token=await github_oauth.fresh_token(app, lib.key) or secret(root, TOKEN_KEY)[0],
         mailto=mailto_from(stored, "CROSSREF_MAILTO"),
         disabled=frozenset(disabled(stored)),
     )

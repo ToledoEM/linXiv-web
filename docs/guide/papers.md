@@ -14,9 +14,9 @@ A paper can be saved without authors; linXiv then stores the author as `Unknown`
 
 ## Repositories
 
-The Repositories section lists the paper's code and data links, with Code and Data in separate rows. **Add a link** takes a repository URL or a data DOI, such as `https://github.com/owner/repo` or `10.5281/zenodo.123`. linXiv-web stores the canonical form: no `.git`, no `/tree/main`, and a Zenodo DOI saved as its record page. **Kind** picks Code or Data when the guess is wrong, and **Is data** / **Is code** changes it later.
+A paper's code and data repositories are part of its metadata. The metadata block lists them as **Code** and **Data** rows, next to DOI, journal and link. **Edit metadata** has a **Code repositories** and a **Data repositories** field, one repository URL or data DOI per line, such as `https://github.com/owner/repo` or `10.5281/zenodo.123`; they are saved with the rest of the record. linXiv-web stores the canonical form: no `.git`, no `/tree/main`, and a Zenodo DOI saved as its record page. Removing a line removes that link.
 
-**Find repositories** searches for links the paper does not have yet:
+**Find repositories**, under the metadata block, searches for links the paper does not have yet:
 
 - the saved PDF's text: links to GitHub, GitLab, Bitbucket, Codeberg, Hugging Face, Zenodo, figshare, Dryad and OSF, and data DOIs. A link found under a "Code availability" or "Data availability" heading says so. When pypdf can't read a PDF, PDFium reads it instead;
 - Hugging Face Papers, for arXiv papers: the repository linked to the paper there;
