@@ -7,6 +7,7 @@ import AppLogs from '../AppLogs'
 import MaintenanceSettings from '../MaintenanceSettings'
 import McpSettings from '../McpSettings'
 import MultiUserSettings from '../MultiUserSettings'
+import { saveA11y, useA11y } from '../a11y'
 import { useAccount } from '../account'
 import { setAiEnabled } from '../aiEnabled'
 import { api } from '../api'
@@ -19,12 +20,18 @@ import FeedRules from '../FeedRules'
 import LoginSettings from '../LoginSettings'
 import FullTextIndex from '../FullTextIndex'
 import ClipTokenSettings from '../ClipTokenSettings'
+import GithubConnect from '../GithubConnect'
+import { setStarsEnabled } from '../starsEnabled'
 import OrcidBackfill from '../OrcidBackfill'
 import PaperTableSettings from '../PaperTableSettings'
 import PdfLayout from '../PdfLayout'
 import PdfTextIndex from '../PdfTextIndex'
+import { RejectedReset } from '../RepoLinks'
+import { REPO_SOURCE_LABELS } from '../repoLabels'
 import { splitSettingsHash } from '../settingsHash'
 import SettingsSubnav from '../SettingsSubnav'
+import TagVocabSettings from '../TagVocabSettings'
+import { TAG_MODES } from '../tagModes'
 import ThemePicker from '../ThemePicker'
 import VersionMonitor from '../VersionMonitor'
 import { CONTACTS } from '../contacts'
@@ -39,14 +46,19 @@ import type {
   LookupSource,
   NcbiKeyStatus,
   SettingsResponse,
+  RepoSource,
+  TagMode,
   UserSettings,
 } from '../types'
+import { REPO_SOURCES } from '../types'
 import { setTexEnabled } from '../texStore'
 import { formSubmitOnCtrlEnter } from '../submitShortcut'
 
 // Each card saves on its own: only that card's keys go in its PATCH.
 type SectionId =
   | 'contacts'
+  | 'repos'
+  | 'stars'
   | 'ai'
   | 'mcp'
   | 'storage'
@@ -56,8 +68,11 @@ type SectionId =
   | 'lookup'
   | 'logs'
   | 'update'
+  | 'tags'
 const SECTIONS: Record<SectionId, (keyof UserSettings)[]> = {
   contacts: ['ARXIV_MAILTO', 'CROSSREF_MAILTO', 'OPENALEX_MAILTO', 'NCBI_API_KEY'],
+  repos: ['web_repo_disabled', 'GITHUB_TOKEN'],
+  stars: ['web_repos_enabled', 'web_github_username'],
   update: ['web_update_check'],
   ai: [
     'ai_enabled',
@@ -76,15 +91,26 @@ const SECTIONS: Record<SectionId, (keyof UserSettings)[]> = {
   search: ['search_history_enabled', 'search_history_max'],
   lookup: ['web_lookup_source', 'web_lookup_disabled'],
   logs: ['web_log_level'],
+  tags: ['web_tag_mode', 'web_tag_max_new', 'web_tag_freq_weight', 'web_tag_use_pdf'],
 }
 
 // Groups mirror the desktop SettingsPage: left nav, one panel at a time, #id deep links.
-type GroupId = 'appearance' | 'library' | 'server' | 'ai' | 'integrations' | 'admin' | 'shortcuts' | 'about'
+type GroupId =
+  | 'appearance'
+  | 'library'
+  | 'server'
+  | 'ai'
+  | 'tags'
+  | 'integrations'
+  | 'admin'
+  | 'shortcuts'
+  | 'about'
 const GROUPS: { id: GroupId; label: string; icon: string }[] = [
   { id: 'appearance', label: 'Appearance', icon: '◐' },
   { id: 'library', label: 'Library', icon: '▤' },
   { id: 'server', label: 'Server & data', icon: '▥' },
   { id: 'ai', label: 'AI', icon: '✦' },
+  { id: 'tags', label: 'Tag vocabulary', icon: '#' },
   { id: 'integrations', label: 'Integrations', icon: '⚇' },
   { id: 'admin', label: 'Server Admin', icon: '⚿' },
   { id: 'shortcuts', label: 'Shortcuts', icon: '⌨' },
@@ -109,6 +135,7 @@ export default function Settings() {
   const [envOverrides, setEnvOverrides] = useState<string[]>([])
   const [ncbi, setNcbi] = useState<NcbiKeyStatus | null>(null)
   const [aiKeys, setAiKeys] = useState<Record<AiKeyName, NcbiKeyStatus> | null>(null)
+  const [githubToken, setGithubToken] = useState<NcbiKeyStatus | null>(null)
   const [storageMb, setStorageMb] = useState<number | null>(null)
   const [error, setError] = useState('')
   const [status, setStatus] = useState<Partial<Record<SectionId, string>>>({})
@@ -116,6 +143,7 @@ export default function Settings() {
   const [busy, setBusy] = useState<SectionId | null>(null)
   const [historyCount, setHistoryCount] = useState(historySize)
   const pages = useSidebarPages()
+  const a11y = useA11y()
   const admin = useAccount().role === 'admin'
   const groups = GROUPS.filter((g) => admin || !ADMIN_GROUPS.includes(g.id))
   // A hidden group (#admin as a user) falls back to the first one.
@@ -138,6 +166,7 @@ export default function Settings() {
         setEnvOverrides(r.env_overrides)
         setNcbi(r.ncbi_api_key)
         setAiKeys(r.ai_keys)
+        setGithubToken(r.github_token ?? null)
       })
       .catch((err) => setError((err as Error).message))
     api
@@ -169,6 +198,14 @@ export default function Settings() {
     if (!on && draft.web_lookup_source === source) set('web_lookup_source', 'auto')
   }
 
+  const repoOff = new Set((draft.web_repo_disabled ?? '').split(',').filter(Boolean))
+  const toggleRepoSource = (source: RepoSource, on: boolean) => {
+    const next = new Set(repoOff)
+    if (on) next.delete(source)
+    else next.add(source)
+    set('web_repo_disabled', REPO_SOURCES.filter((v) => next.has(v)).join(','))
+  }
+
   const changed = (id: SectionId) => SECTIONS[id].filter((k) => draft[k] !== saved[k])
   const pick = (from: UserSettings, id: SectionId) => Object.fromEntries(SECTIONS[id].map((k) => [k, from[k]]))
 
@@ -179,7 +216,9 @@ export default function Settings() {
     setEnvOverrides(r.env_overrides)
     setNcbi(r.ncbi_api_key)
     setAiKeys(r.ai_keys)
+    setGithubToken(r.github_token ?? null)
     setAiEnabled(r.settings.ai_enabled)
+    setStarsEnabled(r.settings.web_repos_enabled === true)
     setTexEnabled(r.settings.tex_rendering_enabled)
     setLookupPrefs(r.settings.web_lookup_source, r.settings.web_lookup_disabled)
   }
@@ -191,7 +230,9 @@ export default function Settings() {
     setEnvOverrides(r.env_overrides)
     setNcbi(r.ncbi_api_key)
     setAiKeys(r.ai_keys)
+    setGithubToken(r.github_token ?? null)
     setAiEnabled(r.settings.ai_enabled)
+    setStarsEnabled(r.settings.web_repos_enabled === true)
     setTexEnabled(r.settings.tex_rendering_enabled)
     setLookupPrefs(r.settings.web_lookup_source, r.settings.web_lookup_disabled)
     setStatus({})
@@ -250,6 +291,35 @@ export default function Settings() {
             <ThemePicker />
           </div>
           <DisplayControls />
+        </div>
+
+        <div className="card settings-section">
+          <h3>Accessibility</h3>
+          <p className="muted small">Extra aids, off by default. Stored in this browser.</p>
+          <label className="check">
+            <input
+              type="checkbox"
+              checked={a11y.skipLink}
+              onChange={(e) => saveA11y({ ...a11y, skipLink: e.target.checked })}
+            />
+            Show a "Skip to content" link on the first Tab press
+          </label>
+          <label className="check">
+            <input
+              type="checkbox"
+              checked={a11y.focusRing}
+              onChange={(e) => saveA11y({ ...a11y, focusRing: e.target.checked })}
+            />
+            Stronger focus indicators
+          </label>
+          <label className="check">
+            <input
+              type="checkbox"
+              checked={a11y.contrast}
+              onChange={(e) => saveA11y({ ...a11y, contrast: e.target.checked })}
+            />
+            Higher contrast text
+          </label>
         </div>
 
         <form onSubmit={save('display')} onKeyDown={formSubmitOnCtrlEnter}>
@@ -421,6 +491,63 @@ export default function Settings() {
             {saveBar('lookup')}
           </div>
         </form>
+        <form onSubmit={save('repos')} onKeyDown={formSubmitOnCtrlEnter}>
+          <div className="card settings-section">
+            <h3>Repository links</h3>
+            <p className="muted small">
+              Where "Find repositories" looks for a paper's code and data (paper page, Library selection, maintenance).
+              Every link it finds waits for Confirm or Reject.
+            </p>
+            <div className="field">
+              <span>Sources</span>
+              {REPO_SOURCES.map((s) => (
+                <label key={s} className="check">
+                  <input
+                    type="checkbox"
+                    checked={!repoOff.has(s)}
+                    onChange={(e) => toggleRepoSource(s, e.target.checked)}
+                  />
+                  {REPO_SOURCE_LABELS[s].label} <span className="muted small">({REPO_SOURCE_LABELS[s].hint})</span>
+                </label>
+              ))}
+            </div>
+            {admin && (
+              <label className="field">
+                <span>GitHub token (server-wide)</span>
+                <input
+                  type="password"
+                  autoComplete="off"
+                  spellCheck={false}
+                  value={draft.GITHUB_TOKEN ?? ''}
+                  placeholder={githubToken?.set ? 'Enter a new token to replace it' : 'Paste a GitHub token'}
+                  onChange={(e) => set('GITHUB_TOKEN', e.target.value.trim())}
+                />
+                <span className="muted small">
+                  {githubToken?.source === 'env'
+                    ? `Set by the server environment (…${githubToken.last4}); it takes precedence.`
+                    : githubToken?.set
+                      ? `Token saved (…${githubToken.last4}).`
+                      : 'Not set: GitHub search runs fewer, slower queries.'}{' '}
+                  A fine-grained token with read-only access to public repositories is enough.
+                </span>
+              </label>
+            )}
+            {admin && githubToken?.source === 'settings' && (
+              <div className="actions">
+                <button
+                  type="button"
+                  className="link danger-link"
+                  disabled={busy !== null}
+                  onClick={() => run('repos', () => api.updateSettings({ GITHUB_TOKEN: '' }), 'GitHub token removed.')}
+                >
+                  Remove GitHub token
+                </button>
+              </div>
+            )}
+            <RejectedReset />
+            {saveBar('repos')}
+          </div>
+        </form>
         <form onSubmit={save('contacts')} onKeyDown={formSubmitOnCtrlEnter}>
           <div className="card settings-section">
             <h3>Contacts &amp; API keys</h3>
@@ -540,6 +667,70 @@ export default function Settings() {
         <OrcidBackfill />
       </>
     ),
+    tags: (
+      <>
+        <form onSubmit={save('tags')} onKeyDown={formSubmitOnCtrlEnter}>
+          <div className="card settings-section">
+            <h3>AI tag suggestions</h3>
+            <p className="muted small">
+              The model first suggests tags without seeing your library's tags. Each suggestion is then matched to the
+              vocabulary (your library's tags and the CSV below): spelling variants and aliases always merge, close
+              tags merge by similarity, and unclear ones go to a second, short request. The paper page and the Library
+              batch panel can pick another mode for one run.
+            </p>
+            <label className="field">
+              <span>Mode</span>
+              <select value={draft.web_tag_mode} onChange={(e) => set('web_tag_mode', e.target.value as TagMode)}>
+                {TAG_MODES.map((m) => (
+                  <option key={m.value} value={m.value}>
+                    {m.label}: {m.hint}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="field">
+              <span>New tags per paper</span>
+              <input
+                type="number"
+                min={-1}
+                max={6}
+                step={1}
+                required
+                value={draft.web_tag_max_new}
+                onChange={(e) => set('web_tag_max_new', Math.trunc(Number(e.target.value)))}
+              />
+              <span className="muted small">-1 uses the mode's own limit. Hard mode never adds new tags.</span>
+            </label>
+            <label className="field">
+              <span>Preference for frequent tags</span>
+              <input
+                type="number"
+                min={0}
+                max={30}
+                step={1}
+                required
+                value={draft.web_tag_freq_weight}
+                onChange={(e) => set('web_tag_freq_weight', Math.trunc(Number(e.target.value)))}
+              />
+              <span className="muted small">
+                Similarity points (0 to 30) added for the tag on the most papers, less for rarer tags. Breaks ties
+                toward tags you use often. 0 turns it off.
+              </span>
+            </label>
+            <label className="check">
+              <input
+                type="checkbox"
+                checked={draft.web_tag_use_pdf}
+                onChange={(e) => set('web_tag_use_pdf', e.target.checked)}
+              />
+              Read the saved PDF's text too (first 5 pages); papers without a PDF use the abstract
+            </label>
+            {saveBar('tags')}
+          </div>
+        </form>
+        <TagVocabSettings />
+      </>
+    ),
     integrations: (
       <>
         {admin && (
@@ -548,6 +739,45 @@ export default function Settings() {
           </form>
         )}
         <ClipTokenSettings />
+        <form onSubmit={save('stars')} onKeyDown={formSubmitOnCtrlEnter}>
+          <div className="card settings-section">
+            <h3>GitHub stars</h3>
+            <p className="muted small">
+              Import your starred GitHub repositories and star lists into this library. Each README is saved as a PDF
+              and its text is searchable on the GitHub stars page. Off until you switch it on.
+            </p>
+            <label className="check">
+              <input
+                type="checkbox"
+                checked={draft.web_repos_enabled}
+                onChange={(e) => set('web_repos_enabled', e.target.checked)}
+              />
+              Show the GitHub stars page
+            </label>
+            {saveBar('stars')}
+            {saved.web_repos_enabled && (
+              <>
+                <GithubConnect />
+                <details className="github-public">
+                  <summary className="small">Without linking: public stars of a GitHub user</summary>
+                  <label className="field">
+                    <span>GitHub user name</span>
+                    <input
+                      type="text"
+                      value={draft.web_github_username}
+                      maxLength={39}
+                      onChange={(e) => set('web_github_username', e.target.value.trim())}
+                    />
+                    <span className="muted small">
+                      Used only while no GitHub account is linked: that user's public stars, no star lists.
+                    </span>
+                  </label>
+                  {saveBar('stars')}
+                </details>
+              </>
+            )}
+          </div>
+        </form>
       </>
     ),
     admin: (
@@ -602,15 +832,16 @@ export default function Settings() {
         <h2>Settings</h2>
       </div>
       <div className="settings-grid">
-        <nav className="settings-nav" role="tablist" aria-orientation="vertical" aria-label="Settings groups">
+        {/* Plain nav, not a tablist: each group's section links sit between the
+            buttons, which a tablist may not contain. Tab moves through all of them. */}
+        <nav className="settings-nav" aria-label="Settings groups">
           {groups.map((g) => [
             <button
               key={g.id}
               type="button"
-              role="tab"
               id={`settings-tab-${g.id}`}
               aria-controls="settings-panel"
-              aria-selected={shown === g.id}
+              aria-current={shown === g.id ? 'true' : undefined}
               className={shown === g.id ? 'active' : ''}
               onClick={() => select(g.id)}
             >
@@ -628,7 +859,7 @@ export default function Settings() {
           key={shown}
           ref={panelRef}
           id="settings-panel"
-          role="tabpanel"
+          role="region"
           aria-labelledby={`settings-tab-${shown}`}
           className="settings-panel"
         >

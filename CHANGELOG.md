@@ -4,6 +4,45 @@ All notable changes to linXiv-web are documented here.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). The version is `server/pyproject.toml` `version`; images are published to `ghcr.io/toledoem/linxiv-web:<version>`.
 
+## [Unreleased]
+
+## [0.2.0] - 2026-11-28
+
+### Added
+- GitHub stars page, off until switched on in **Settings → Integrations → GitHub stars**. It imports your starred repositories and GitHub star lists into the library, saves each README as a PDF with its images (one page at GitHub's width, as tall as the README), and searches name, description, topics and README text. **Link GitHub account** opens GitHub, where you approve read access for linXiv-web's own GitHub App (code already copied), and the card turns linked by itself; the token is stored encrypted on the server and renewed when it expires. **Import stars and lists** in the same card runs in the background on the server and shows its progress there. Without linking, the public stars of a GitHub user name can be imported, without star lists. **Add repository** adds one repository by link. The page lists repositories in a table like the Library, sortable by every column in both directions; each opens on a page laid out like a paper, with the README PDF in the reader. A starred repository can be linked to a paper as its code. New docs page [GitHub stars](docs/guide/github-stars.md). The image adds Pango for README PDFs (WeasyPrint); new settings `GITHUB_OAUTH_CLIENT_ID`, `GITHUB_OAUTH_CLIENT_SECRET`, `LINXIV_WEB_PUBLIC_URL` and `LINXIV_WEB_TOKEN_KEY`.
+- Code and data repository links on papers. They are part of the paper's metadata: Code and Data rows in the metadata block, and Code and Data repository fields in **Edit metadata**. **Find repositories** under the metadata block searches for more. That search checks the PDF text, Hugging Face Papers, Crossref and DataCite relations, Zenodo, GitHub search and `CITATION.cff`. Found links wait for Confirm or Reject. A rejected link is not offered again unless it is restored on its paper page or reset in **Settings → Library → Repository links**, which also picks the sources. The Library has a repository filter and a batch **Find repositories**, and the maintenance operation **Find repositories** searches papers on a schedule. Links are stored per library in `linxiv-web-bib.db`. Zenodo links point at the record's latest version. Optional `GITHUB_TOKEN` (server-wide) speeds up GitHub search.
+- AI tags are matched to the tags the library already has. The model suggests tags without seeing them; the server then merges spelling variants (case, plurals, British spelling, `sequencing`/`seq`), aliases and close tags, and asks the model a second, short question only about unclear ones. Tags of one family, such as `STAT1` and `STAT5`, never merge. Four modes (free, soft, mild, hard) set how many new tags a paper can get, and tags on more papers are preferred. New docs page [AI tags](docs/ai-tags.md).
+- Settings group **Tag vocabulary**: mode, new tags per paper, preference for frequent tags and PDF text; aliases, with a review list for aliases the model proposes; import and export of a vocabulary CSV (`tag,aliases,weight`, or a consolidation tag map `old_tag,new_tag,cluster,papers`). Stored per library in `linxiv-web-tags.db` and copied by server database backups.
+- The paper page and the Library batch panel choose the mode and the text source per run. Suggestions show the model's own wording when it was matched to an existing tag, and list what the mode left out and why.
+- `bulk-ai-tags.sh`: `--mode` and `--pdf`.
+- AI tags with PDF text read only the first 5 pages, so requests stay short and references stay out. AI summaries still read up to 40 pages.
+- New AI tags keep the plural of fixed terms such as `systems biology`, `social sciences` and `materials science`; the prompt asks for them too.
+- API: `mode` and `pdf` on `POST /api/ai/tags/{id}`; the reply adds `mode`, `used_pdf`, `dropped`, and `in_vocab`, `how` and `from` per tag. New `/api/tags/vocabulary` routes.
+- `scripts/import-tags.sh` replaces the tags of the papers listed in a CSV with the tags the CSV gives them. It runs with the container stopped, backs up `papers.db` first and makes the change in one transaction. `--dry-run` works while the server runs. New docs page.
+- Settings → Appearance has an Accessibility section for options stored in the browser and off by default. The options are a "Skip to content" link on the first Tab press that moves focus past the sidebar, stronger focus indicators (a 3px outline on every focused control), and higher contrast text (muted text reaches at least 4.5:1 in every theme).
+- The sidebar navigation is labelled "Main" for screen readers.
+- The documentation site is published at https://toledoem.github.io/linXiv-web/ from the `release` branch. Each publish spellchecks the docs with cspell and builds them with `zensical build --strict` first.
+- Docs: a Development section with a Roadmap page, linked from self-hosting and `llms.txt`.
+
+### Fixed
+- The docs spellcheck no longer fails on words used on purpose, such as American spellings and gene symbols quoted in the AI tags page and terms in the roadmap.
+- PDFs that pypdf can't read, such as publisher PDFs whose fonts it rejects on every page, are read with PDFium (the library the image ships for linXiv) in a separate process. This covers PDF text for AI tags and summaries, the PDF full-text index and repository search. A page pypdf fails on is skipped instead of failing the whole file.
+- Opening a page from the sidebar with the keyboard moves focus into the page, so the next Tab reaches the page's own controls instead of the next sidebar link.
+- The PDF highlight popup keeps Tab inside it while open, and closing it returns focus to the reader.
+- Screen readers: the BibTeX/CSL import file picker on Add Paper has a label; the Settings group list is announced as navigation with the current group marked, instead of an incomplete tab list; collapsible notes report whether they are expanded; the PDF/details divider reports its position while dragged with the mouse.
+
+### Changed
+- Docs: Server Admin is now a section with four pages: multi-user and accounts, where the data lives, maintenance operations, and background jobs and MCP. The Browser add-on page is marked experimental, and AI prompts in the docs wrap instead of scrolling sideways.
+- AI tags: at most 6 suggestions per paper (was 8); `bulk-ai-tags.sh --max-tags` takes 1 to 6.
+- Bundled linXiv is v0.7.4 (was v0.7.1). Its changes are in the AppImage and the desktop app; the CLI and the MCP server are unchanged.
+- Docs: the features list and README cover the full BibTeX record per paper and its metadata source, BibTeX and Zotero import, and graph export; the configuration page lists `LINXIV_WEB_LOG_LEVEL` and `GHCR_TOKEN`; the browser add-on page is shorter and `export-tags` is marked experimental. `ACCESSIBILITY.md` sets out the accessibility goals, known limitations with workarounds, supported environments, how to report a problem and notes for contributors.
+- New server dependencies: rapidfuzz 3.14.6, cryptography 50.0.2 and weasyprint 70.0.
+- Dependencies: FastAPI 0.165.0, python-multipart 0.0.34 and ruff 0.17.6 on the server; react-pdf 11.1.0, react-router-dom 7.18.7, cytoscape 3.35.0, vite 8.3.8, `@vitejs/plugin-react` 6.3.0, eslint 10.15.0, `eslint-plugin-react-refresh` 0.5.8 and `typescript-eslint` 8.74.0 in the web app, with vitest and `@vitest/coverage-v8` 5.1.1, jsdom 31.0.1, `@types/node` 26.6.7 and `@types/react` 19.3.1 for tests and types; the web build image moves to node 26, with new digests for the Rust, Debian, Python and Node base images; GitHub Actions `docker/login-action` 4.8.0, CodeQL 4.39.5, `setup-uv` 10.4.0 and the Scorecard action 2.6.0.
+
+### Security
+- Updated `opentelemetry-api` to 1.45.2 for CVE-2026-126360. The server pulls it in through FastAPI.
+- Updated `pypdf` to 7.1.1 (was 6.21.4). It rejects more hostile PDFs, such as oversized images and bad object-stream offsets, and extracts text faster for AI summaries and the full-text index.
+
 ## [0.1.4] - 2026-11-07
 
 ### Added

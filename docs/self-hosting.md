@@ -1,6 +1,6 @@
 # Self-hosting linXiv-web with Docker
 
-This guide runs linXiv-web on your own machine or home server from the prebuilt container image. For development and building from source, see [Development](development.md).
+This guide runs linXiv-web on your own machine or home server from the prebuilt container image. For development and building from source, see [Development](development/index.md).
 
 The current release is the `release` branch, published as the image tag used below. `main` may contain changes that are not released yet.
 
@@ -10,7 +10,7 @@ The current release is the `release` branch, published as the image tag used bel
 - An `amd64` or `arm64` machine. The image is published for both.
 - Two directories on the host: one for the library database, one for PDFs.
 
-The image bundles the `linxiv` CLI and `linxiv-mcp`, built from linXiv v0.7.1. Do not point linXiv-web at a data directory that the linXiv desktop app or `linxiv-headless` also uses: linXiv expects one process per library.
+The image bundles the `linxiv` CLI and `linxiv-mcp`, built from linXiv v0.7.4. Do not point linXiv-web at a data directory that the linXiv desktop app or `linxiv-headless` also uses: linXiv expects one process per library.
 
 ## Quick start
 
@@ -30,7 +30,7 @@ Create `docker-compose.yml`:
 ```yaml
 services:
   linxiv-web:
-    image: ghcr.io/toledoem/linxiv-web:0.1.4
+    image: ghcr.io/toledoem/linxiv-web:0.2.0
     container_name: linxiv-web
     restart: unless-stopped
     env_file:
@@ -67,7 +67,7 @@ docker compose logs -f linxiv-web
 
 Open http://127.0.0.1:8086.
 
-The image is tagged with the linXiv-web version (`0.1.4`) and `latest`; pin the version to choose when you update. The image is public: no `docker login` needed.
+The image is tagged with the linXiv-web version (`0.2.0`) and `latest`; pin the version to choose when you update. The image is public: no `docker login` needed.
 
 ## First-run setup
 
@@ -96,7 +96,7 @@ A password from the environment always wins over the stored one, and setup never
 
 ```sh
 docker run --rm -e PASSWORD='your-password' --entrypoint python \
-  ghcr.io/toledoem/linxiv-web:0.1.4 -m app hash-password
+  ghcr.io/toledoem/linxiv-web:0.2.0 -m app hash-password
 ```
 
 Put it in `.env` next to `docker-compose.yml`, in single quotes (the hash contains `$`):
@@ -125,7 +125,7 @@ docker compose up -d
 
 A password set with `LINXIV_WEB_PASSWORD_HASH` / `LINXIV_WEB_PASSWORD` always wins; change it in `.env` instead.
 
-In multi-user mode, `reset-password --user <name>` resets one account's password and logs only that account out; without `--user` it resets the owner's server password. See [Server Admin](server-admin.md#passwords).
+In multi-user mode, `reset-password --user <name>` resets one account's password and logs only that account out; without `--user` it resets the owner's server password. See [Server Admin](server-admin/index.md#passwords).
 
 ## Logging in
 
@@ -135,7 +135,7 @@ Sessions are kept in `data/linxiv-web-state.db`, so restarting or updating the c
 
 ## More than one person
 
-By default linXiv-web has one password and one library. To give other people their own logins and libraries, plus a shared library that only admins change, turn on multi-user mode in **Settings → Server Admin**. The login page then asks for a username as well. [Server Admin](server-admin.md) explains accounts, roles and the shared library.
+By default linXiv-web has one password and one library. To give other people their own logins and libraries, plus a shared library that only admins change, turn on multi-user mode in **Settings → Server Admin**. The login page then asks for a username as well. [Server Admin](server-admin/index.md) explains accounts, roles and the shared library.
 
 ## Where your data lives
 
@@ -229,7 +229,7 @@ To import a folder of PDFs that is already on the server, without the web UI, us
 ## Backups
 
 - Database only: Settings → Server & data → Backup downloads a copy of `papers.db` and can import or restore one. It does not include PDFs. The same card exports and imports the settings (without API keys).
-- Database copies on the server: the "Back up databases" maintenance operation keeps the newest copies of every library database inside the data directory, nightly or on demand. See [Maintenance operations](server-admin.md#maintenance-operations). Set `TZ` on the container so the nightly hour is your local time.
+- Database copies on the server: the "Back up databases" maintenance operation keeps the newest copies of every library database inside the data directory, nightly or on demand. See [Maintenance operations](server-admin/maintenance.md). Set `TZ` on the container so the nightly hour is your local time.
 - Everything: stop the container and copy both directories:
 
   ```sh
@@ -257,7 +257,7 @@ Instead of pulling from GHCR, compose can build from the git repository. Replace
     build:
       context: https://github.com/ToledoEM/linXiv-web.git#release
       args:
-        LINXIV_REF: v0.7.1
+        LINXIV_REF: v0.7.4
     image: linxiv-web:local
 ```
 

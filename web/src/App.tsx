@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
+import { useA11y } from './a11y'
 import { accountFrom, setAccount, useAccount } from './account'
 import { api, setUnauthorizedHandler } from './api'
 import { useLibrary } from './library'
@@ -25,6 +26,9 @@ import Tags from './pages/Tags'
 import { setTexEnabled } from './texStore'
 import { useGlobalShortcuts } from './shortcuts'
 import { hiddenPageFor, useSidebarPages } from './sidebarPages'
+import StarDetail from './pages/StarDetail'
+import Stars from './pages/Stars'
+import { useStarsEnabled } from './starsEnabled'
 
 const NAV: NavItem[] = [
   { to: '/', label: 'Home', icon: '⌂', end: true },
@@ -36,6 +40,7 @@ const NAV: NavItem[] = [
   { to: '/search', label: 'Search', icon: '⌕', pageKey: 'search' },
   { to: '/add', label: 'Add Paper', icon: '＋', pageKey: 'add' },
   { to: '/authors', label: 'Authors', icon: '◎' },
+  { to: '/stars', label: 'GitHub stars', icon: '★' },
   { to: '/duplicates', label: 'Duplicates', icon: '⧉', pageKey: 'duplicates' },
   { to: '/trash', label: 'Trash', icon: '⌫', pageKey: 'trash' },
   { to: '/settings', label: 'Settings', icon: '⚙' },
@@ -56,12 +61,26 @@ export default function App() {
   const navigate = useNavigate()
   const { pathname } = useLocation()
   const pages = useSidebarPages()
+  const starsOn = useStarsEnabled()
+  const a11y = useA11y()
   useGlobalShortcuts()
 
   // A page switched off in Settings → Sidebar is unreachable by URL too (desktop AppShell).
   useEffect(() => {
     if (hiddenPageFor(pathname, pages)) void navigate('/', { replace: true })
   }, [pathname, pages, navigate])
+
+  // After a route change started from the sidebar (or with nothing focused), move focus
+  // into <main> so the next Tab continues in the new page. First load keeps the default.
+  const mainRef = useRef<HTMLElement>(null)
+  const lastPath = useRef(pathname)
+  useEffect(() => {
+    if (lastPath.current === pathname) return
+    lastPath.current = pathname
+    const active = document.activeElement
+    if (active && active !== document.body && !active.closest('.sidebar')) return
+    mainRef.current?.focus({ preventScroll: true })
+  }, [pathname])
 
   // Login state + who is logged in; read again after each login (the role decides
   // which Settings groups show).
@@ -113,13 +132,27 @@ export default function App() {
 
   return (
     <div className="layout">
+      {/* Opt-in (Settings → Appearance → Accessibility). Focus by script: a real
+          #main hash would clobber the Settings section hash. */}
+      {a11y.skipLink && (
+        <a
+          className="skip-link"
+          href="#main"
+          onClick={(e) => {
+            e.preventDefault()
+            mainRef.current?.focus()
+          }}
+        >
+          Skip to content
+        </a>
+      )}
       <Sidebar
-        items={NAV.filter((i) => !i.pageKey || pages[i.pageKey])}
+        items={NAV.filter((i) => (!i.pageKey || pages[i.pageKey]) && (i.to !== '/stars' || starsOn))}
         onLogout={auth.enabled ? logout : undefined}
         account={account}
       />
       {/* Switching library remounts every page, so each loads from the library in view. */}
-      <main className="content" key={library.view}>
+      <main id="main" className="content" key={library.view} ref={mainRef} tabIndex={-1}>
         {library.shared && (
           <p className="library-banner" role="status">
             {library.canWrite
@@ -143,6 +176,8 @@ export default function App() {
           <Route path="/trash" element={<Trash />} />
           <Route path="/authors" element={<Authors />} />
           <Route path="/authors/:id" element={<AuthorDetail />} />
+          <Route path="/stars" element={<Stars />} />
+          <Route path="/stars/:id" element={<StarDetail />} />
           <Route path="/settings" element={<Settings />} />
           <Route path="/stats" element={<Navigate to="/" replace />} />
           <Route path="*" element={<p className="muted">Page not found.</p>} />

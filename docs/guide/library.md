@@ -6,7 +6,7 @@ The Library lists every paper, 50 per page by default, with a page-size choice a
 
 ## Searching and filtering
 
-The search box covers title, abstract, authors, ids, tags, notes and indexed full text. A query of 3 or more characters also searches the TeX source and PDF text that linXiv has indexed. The chips above the table filter by PDF (All, Has PDF, No PDF) and the tag menu filters by one tag or by untagged papers.
+The search box covers title, abstract, authors, ids, tags, notes and indexed full text. A query of 3 or more characters also searches the TeX source and PDF text that linXiv has indexed. The chips above the table filter by PDF (All, Has PDF, No PDF) and by repository: **Has repository** (a confirmed code or data link), **No repository**, or **Links to review** (links a search found that wait for Confirm or Reject on the paper page). The tag menu filters by one tag or by untagged papers.
 
 Filters, sort order and page number are kept in the address bar, so a reload or the Back button returns to the same view, and you can bookmark it.
 
@@ -26,15 +26,16 @@ Tick papers and open **batch edit** to:
 
 - look up and apply metadata from Crossref, arXiv, OpenAlex, PubMed or bioRxiv/medRxiv, with a field diff before anything is saved. The diff includes the BibTeX fields the source holds, marked *(BibTeX)*. Rows whose stored value is empty come ticked; a row that would replace a stored value stays unticked until you tick it. A Crossref or OpenAlex match found by title has no BibTeX fields to show; on save linXiv-web reads them and fills the empty ones;
 - add or remove tags, or ask the AI for tags if AI features are on;
-- export the selection as a `.bib` file.
+- export the selection as a `.bib` file;
+- **Find repositories** for the selected papers, in the background. Results show up under the **Links to review** filter. See [Paper page](papers.md#repositories).
 
 While a batch runs, leaving the page asks for confirmation, because leaving stops the batch.
 
-When the maintenance operations have found something, the paper count at the top gains links: **N duplicate groups** opens the Duplicates page, and **N to complete** selects the papers whose metadata could not be completed automatically and opens batch edit metadata on them. See [Maintenance operations](../server-admin.md#maintenance-operations).
+When the maintenance operations have found something, the paper count at the top gains links: **N duplicate groups** opens the Duplicates page, and **N to complete** selects the papers whose metadata could not be completed automatically and opens batch edit metadata on them. See [Maintenance operations](../server-admin/maintenance.md).
 
 ## Shared library
 
-In multi-user mode the top of the sidebar switches between **My library** and **Shared library**. The shared library is read only unless you are an admin: batch edit and the project picker are hidden, and the selection bar offers **Export .bib** and **Copy to my library**, which copies the selected papers and their PDFs into your own library. See [Server Admin](../server-admin.md#the-shared-library).
+In multi-user mode the top of the sidebar switches between **My library** and **Shared library**. The shared library is read only unless you are an admin: batch edit and the project picker are hidden, and the selection bar offers **Export .bib** and **Copy to my library**, which copies the selected papers and their PDFs into your own library. See [Server Admin](../server-admin/index.md#the-shared-library).
 
 ## Dark mode
 

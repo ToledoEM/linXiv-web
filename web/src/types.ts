@@ -45,6 +45,139 @@ export interface Paper {
   bib?: BibFields
   /** GET /api/papers/{id} only: where the metadata last came from; null = not recorded. */
   metadata_source?: MetadataSource | null
+  /** GET /api/papers/{id} only: confirmed code and data repository links. */
+  repos?: RepoLink[]
+}
+
+export type RepoKind = 'code' | 'data'
+export type RepoStatus = 'confirmed' | 'candidate' | 'rejected'
+export type RepoOrigin =
+  | 'manual'
+  | 'pdf'
+  | 'huggingface'
+  | 'crossref'
+  | 'datacite'
+  | 'zenodo'
+  | 'github'
+  | 'citation_cff'
+
+/** A paper's code or data repository link (server-side, per library). */
+export interface RepoLink {
+  id: number
+  url: string
+  kind: RepoKind
+  /** github, gitlab, zenodo, huggingface, ... or "other". */
+  host: string
+  origin: RepoOrigin
+  status: RepoStatus
+  /** Why a search proposed it (PDF snippet, API field); null for manual links. */
+  evidence: string | null
+  added_at: string
+}
+
+export interface RepoLinks {
+  source_id: string
+  links: RepoLink[]
+  /** POST .../repos/detect only: links the search added. */
+  new?: number
+}
+
+/** Repository search sources, in the order they run (Settings → Library → Repository links). */
+export const REPO_SOURCES = ['pdf', 'huggingface', 'crossref', 'datacite', 'zenodo', 'github'] as const
+export type RepoSource = (typeof REPO_SOURCES)[number]
+
+/** The account's GitHub sign-in (device flow); the token never leaves the server. */
+export interface GithubStatus {
+  connected: boolean
+  login: string | null
+  scopes: string[]
+  connected_at: string | null
+  /** An OAuth app client id is set (bundled or by the admin). */
+  client_configured: boolean
+  client_source: 'bundled' | 'admin' | null
+  pending: boolean
+  /** How the account signed in: OAuth device flow or a pasted personal access token. */
+  method: 'oauth' | 'token' | null
+  /** How "Link GitHub account" works on this server: GitHub's Authorize page, device code, or a token. */
+  flow: 'redirect' | 'device' | 'token'
+  /** This server's GitHub app (created by the first link). */
+  app: { configured: boolean; source: 'bundled' | 'admin' | null; slug: string | null; url: string | null }
+}
+
+export interface GithubDeviceCode {
+  user_code: string
+  verification_uri: string
+  expires_in: number
+  interval: number
+}
+
+export interface GithubPoll {
+  state: 'pending' | 'connected' | 'expired' | 'denied'
+  interval?: number
+  login?: string
+  status: GithubStatus
+}
+
+export interface StarList {
+  id: number
+  name: string
+  slug?: string | null
+  description?: string | null
+  is_private: boolean
+  count?: number
+}
+
+/** A starred GitHub repository kept in the library (Stars page). */
+export interface StarRepo {
+  id: number
+  gh_id: number | null
+  full_name: string
+  url: string
+  description: string | null
+  language: string | null
+  topics: string[]
+  stars: number | null
+  private: boolean
+  starred_at: string | null
+  pushed_at: string | null
+  license: string | null
+  homepage: string | null
+  default_branch: string | null
+  readme_error: string | null
+  imported_at: string
+  removed_upstream: boolean
+  has_pdf: boolean
+  lists: StarList[]
+  /** GET /api/stars/{id} only: papers linked to this repository. */
+  papers?: string[]
+}
+
+export interface StarsImportSummary {
+  at: string
+  signed_in: boolean
+  username: string | null
+  starred: number
+  lists: number
+  readmes_new: number
+  readmes_unchanged: number
+  no_readme: number
+  removed: number
+  failed: number
+  rate_limited: boolean
+}
+
+export interface StarsOverview {
+  lists: StarList[]
+  languages: string[]
+  last_import: StarsImportSummary | null
+  running: Job | null
+}
+
+export type ReposScope = 'unchecked' | 'stale'
+export interface ReposOptions {
+  scope: ReposScope
+  all_scopes: ReposScope[]
+  stale_days: number
 }
 
 /** BibTeX fields kept next to linXiv's own (title, authors, journal, year, DOI, URL). */
@@ -141,6 +274,17 @@ export interface UserSettings {
   web_update_check: UpdateMode
   /** Write-only GitHub token (read:packages) for the release check. */
   GHCR_TOKEN: string
+  /** Server-wide GitHub token for repository search (write-only, admins). */
+  GITHUB_TOKEN: string
+  /** Repository search sources switched off: comma list, "" = all on. */
+  web_repo_disabled: string
+  /** GitHub stars section (Integrations), off by default. */
+  web_repos_enabled: boolean
+  /** GitHub user whose public stars are imported when not signed in. */
+  web_github_username: string
+  /** The server's GitHub OAuth app (admins): client id, and its write-only secret. */
+  GITHUB_OAUTH_CLIENT_ID?: string
+  GITHUB_OAUTH_CLIENT_SECRET?: string
   /** Write-only: always "" from the server; send a new key to set it, "" to remove. */
   NCBI_API_KEY: string
   /** AI features master switch (off by default). */
@@ -154,6 +298,14 @@ export interface UserSettings {
   OPENAI_API_KEY: string
   ANTHROPIC_API_KEY: string
   GENAI_API_KEY_TAG_GEN: string
+  /** AI tag suggestions (Settings → Tag vocabulary): how new tags are matched to the vocabulary. */
+  web_tag_mode: TagMode
+  /** New tags per paper; -1 = the mode's own limit. */
+  web_tag_max_new: number
+  /** Points (0–30) added to the similarity of tags used by more papers. */
+  web_tag_freq_weight: number
+  /** Read the saved PDF's text when suggesting tags. */
+  web_tag_use_pdf: boolean
   /** linXiv MCP over HTTP at /mcp (off by default). */
   mcp_enabled: boolean
   mcp_profile: McpProfile
@@ -186,10 +338,77 @@ export interface TagCounts {
   total: number
 }
 
+export type TagMode = 'free' | 'soft' | 'mild' | 'hard'
+/** How a suggestion was matched: by key, through an alias, by similarity, by the
+ *  model picking an existing tag (as a one-off or as an alias), or a new tag. */
+export type TagHow = 'exact' | 'alias' | 'fuzzy' | 'llm-map' | 'llm-alias' | 'new'
+
 /** One AI tag suggestion; `known` = already used somewhere in the library. */
 export interface TagSuggestion {
   tag: string
   known: boolean
+  /** Listed in the imported tag vocabulary. */
+  in_vocab?: boolean
+  how?: TagHow
+  /** The model's own wording, when it was matched to a different tag. */
+  from?: string
+}
+
+/** A candidate the model suggested that the mode left out. */
+export interface TagDropped {
+  candidate: string
+  reason: string
+}
+
+/** `POST /api/ai/tags/{id}`. */
+export interface TagSuggestResult {
+  source_id: string
+  mode: TagMode
+  used_pdf: boolean
+  suggested: TagSuggestion[]
+  dropped: TagDropped[]
+}
+
+export interface TagVocabRow {
+  tag_key: string
+  tag: string
+  weight: number | null
+  added_at: string
+}
+
+export interface TagAlias {
+  alias_key: string
+  alias: string
+  canonical: string
+  origin: 'csv' | 'user' | 'llm'
+  added_at: string
+}
+
+export interface TagPendingAlias {
+  alias_key: string
+  alias: string
+  canonical: string
+  source_id: string | null
+  model: string | null
+  added_at: string
+}
+
+/** `GET /api/tags/vocabulary`. */
+export interface TagVocabOverview {
+  vocab: TagVocabRow[]
+  aliases: TagAlias[]
+  pending: number
+}
+
+/** `POST /api/tags/vocabulary/import`. */
+export interface TagVocabImport {
+  tags: number
+  aliases: number
+  layout: 'tags' | 'tag_map'
+  replaced: boolean
+  /** Aliases left out because they name another member of the tag's family (STAT5 for stat3). */
+  skipped_siblings: number
+  errors: string[]
 }
 
 /** What one AI function asks the model to return (Settings → AI). */
@@ -280,6 +499,10 @@ export interface SettingsResponse {
   ai_keys: Record<AiKeyName, NcbiKeyStatus>
   /** GitHub token for the release check; the token itself is never returned. */
   ghcr_token: NcbiKeyStatus
+  /** GitHub token for repository search; admins only. */
+  github_token?: NcbiKeyStatus
+  /** Admins only: the GitHub OAuth app secret's status. */
+  github_oauth_secret?: NcbiKeyStatus
 }
 
 export type UpdateMode = 'off' | 'daily' | 'weekly' | 'monthly'
@@ -428,6 +651,8 @@ export interface MetadataInput {
   bib_fill_only?: boolean
   /** The looked-up record these values came from; omitted (a hand edit) keeps the recorded one. */
   metadata_source?: MetadataSource
+  /** Confirmed code and data repository links, one URL or data DOI each; omitted = left as stored. */
+  repos?: { code: string[]; data: string[] }
 }
 
 /** 'ai' = AI metadata cleanup (POST /api/ai/cleanup), same candidate shape. */

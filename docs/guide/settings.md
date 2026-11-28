@@ -16,6 +16,7 @@ Theme, light/dark/system mode, zoom and density. Display turns TeX rendering in 
 - Feed filters: DENY and ALLOW rules for feed entries.
 - Search: whether search terms are saved for autocomplete, and how many.
 - Metadata lookup: which sources are on and the default one.
+- Repository links: which sources **Find repositories** uses (PDF text, Hugging Face Papers, Crossref, DataCite, Zenodo, GitHub search), how many rejected links are hidden, and **Reset rejected links** so searches can offer them again. Admins also set the server-wide GitHub token here. GitHub search works without one, but runs fewer and slower queries. A fine-grained token with read-only access to public repositories is enough.
 - Contacts & API keys: contact addresses sent to arXiv, Crossref and OpenAlex, and the NCBI key for PubMed. Values set as environment variables take precedence.
 - Full-text index: the background worker that fetches and indexes TeX source for saved arXiv papers.
 - PDF full text: indexes PDF text for papers without TeX source.
@@ -38,11 +39,19 @@ Switch AI features on, choose a provider, model and key, and test the connection
 
 API keys are write-only. After saving, the page shows only their last 4 characters.
 
+## Tag vocabulary
+
+How AI tags are matched to the tags you already have: the mode, how many new tags a paper may get, how much frequent tags are preferred, and whether the PDF text is read. The same group holds aliases you add or approve, aliases proposed by AI tagging, and the import and export of a vocabulary CSV. See [AI tags](../ai-tags.md).
+
 ## Integrations
 
 The MCP server for Claude Code, Codex and OpenCode: switch it on, choose the tool profile and create the access token. See [MCP server](../mcp.md).
 
 ![Integrations settings](../assets/screenshots/settings-integrations.png)
+
+### GitHub stars
+
+The **GitHub stars** card switches the GitHub stars page on, connects your GitHub account, and keeps a GitHub user name for importing public stars without signing in. See [GitHub stars](github-stars.md).
 
 ### Browser add-on
 
@@ -50,7 +59,7 @@ The **Browser add-on** card creates the access token for the linXiv Firefox add-
 
 ## Server Admin
 
-Admins only. Multi-user mode turns named accounts and the shared library on or off, and Users adds, edits and deletes accounts. Maintenance operations finds duplicate papers, completes metadata of new papers, checks PDF files, backs up the databases, removes authors and tags without papers and empties old trash, on demand or nightly. See [Server Admin](../server-admin.md) and [Maintenance operations](../server-admin.md#maintenance-operations).
+Admins only. Multi-user mode turns named accounts and the shared library on or off, and Users adds, edits and deletes accounts. Maintenance operations finds duplicate papers, completes metadata of new papers, checks PDF files, backs up the databases, removes authors and tags without papers and empties old trash, on demand or nightly. See [Server Admin](../server-admin/index.md) and [Maintenance operations](../server-admin/maintenance.md).
 
 In multi-user mode, accounts that are not admins see fewer settings: no MCP card, Server Admin group, Logs card or Activity card, and About shows the version only. Their AI keys, contacts, feeds and lookup choices belong to their own library.
 

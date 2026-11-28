@@ -6,7 +6,7 @@
 [![Release](https://img.shields.io/github/v/release/ToledoEM/linXiv-web)](https://github.com/ToledoEM/linXiv-web/releases)
 [![License](https://img.shields.io/github/license/ToledoEM/linXiv-web)](LICENSE)
 [![Image](https://img.shields.io/badge/ghcr.io-linxiv--web-blue?logo=docker)](https://github.com/ToledoEM/linXiv-web/pkgs/container/linxiv-web)
-[![linXiv](https://img.shields.io/badge/linXiv-v0.7.1-informational)](https://github.com/linxiv-dev/linXiv/releases/tag/v0.7.1)
+[![linXiv](https://img.shields.io/badge/linXiv-v0.7.4-informational)](https://github.com/linxiv-dev/linXiv/releases/tag/v0.7.4)
 
 linXiv-web is a browser UI for [linXiv](https://github.com/linxiv-dev/linXiv). You can search arXiv, OpenAlex and Crossref, add papers to a library, tag them, organize them into projects and reading lists, read and highlight their PDFs, and take notes.
 
@@ -20,12 +20,15 @@ Try it at <https://linxiv-web.onrender.com> with the password `trymelinxiv-web`.
 
 - **Library:** sortable table (click any column header), one search box over title, abstract, authors, ids, tags, indexed full text and notes, PDF filters, batch metadata editing.
 - **Papers:** metadata editing with lookup and side-by-side compare against Crossref, arXiv, OpenAlex, PubMed and bioRxiv/medRxiv; versions; tags; notes; PDF reader with find and highlights; arXiv TeX source indexing for full-text search.
+- **BibTeX:** full BibTeX record per paper (entry type, volume, pages, publisher, ISSN and more) plus its metadata source, filled by lookups, add by DOI or arXiv id and `.bib` import, and written back by Library BibTeX export, so import and export keep every field.
 - **Projects and reading lists:** projects with export (BibTeX, Obsidian, Zotero, `.lxproj`) and `.lxproj` import; reading lists on their own page.
-- **Discovery:** search tabs (arXiv, OpenAlex, Crossref, local) with an advanced arXiv query builder, add papers by arXiv id, DOI or PDF link, RSS/Atom home feed with filter rules, arXiv new-version monitor.
-- **Authors and graph:** author pages, edit and merge, ORCID backfill, knowledge graph of papers, authors and tags.
+- **Discovery:** search tabs (arXiv, OpenAlex, Crossref, local) with an advanced arXiv query builder, add papers by arXiv id, DOI or PDF link, BibTeX and Zotero CSL JSON file import, RSS/Atom home feed with filter rules, arXiv new-version monitor.
+- **Authors and graph:** author pages, edit and merge, ORCID backfill, knowledge graph of papers, authors and tags with GraphML and CSV export.
 - **Maintenance:** trash, backup / import / restore of the database, settings export / import, PDF folder layouts (by year and/or journal), background full-text indexer. Admins get maintenance operations that run on demand or nightly over every library: find duplicate papers by PDF checksum and merge them, complete metadata of new papers by DOI or arXiv id, check PDF files, keep database backups on the server, remove authors and tags without papers, empty old trash.
 - **AI (opt-in):** tag suggestions, paper summaries saved as notes, metadata cleanup.
 - **MCP (opt-in):** linXiv's own MCP tools over HTTP at `/mcp`, for any AI tool that accept MCP protocol.
+- **Browser add-on:** a Firefox add-on saves the page or PDF you're reading to your library. See [docs/browser-add-on.md](docs/browser-add-on.md).
+- **Several users (opt-in):** named accounts with their own libraries and settings, admin and user roles, and a shared library that admins fill and everyone can copy papers from. See [docs/server-admin/index.md](docs/server-admin/index.md).
 - Themes (light/dark), zoom and density, keyboard shortcuts, sidebar page toggles.
 
 ## How it works
@@ -55,9 +58,10 @@ Like `linxiv-headless`, the server refuses to start if it binds to a non-loopbac
 
 | linXiv-web | linXiv CLI / MCP |
 |---|---|
+| 0.2.x | v0.7.4 |
 | 0.1.x | v0.7.1 |
 
-The image builds `linxiv` and `linxiv-mcp` from upstream source at the `LINXIV_REF` build arg (default `v0.7.1`).
+The image builds `linxiv` and `linxiv-mcp` from upstream source at the `LINXIV_REF` build arg (default `v0.7.4`).
 
 ## Resource usage
 
@@ -111,7 +115,7 @@ services:
       # Replace with the repository's git URL
       context: $PLACEHOLDERFUTUREURL#main
       args:
-        LINXIV_REF: ${LINXIV_REF:-v0.7.1}
+        LINXIV_REF: ${LINXIV_REF:-v0.7.4}
     image: linxiv-web:local
     container_name: linxiv-web
     restart: unless-stopped
@@ -211,7 +215,7 @@ In **Settings → AI**: turn on, pick a API provider (Gemini, OpenAI, Anthropic,
 
 | Action | Where | What the model gets | Result |
 |---|---|---|---|
-| AI Tags | paper page, Library batch panel ("AI tags") | title, categories, abstract, current tags, your existing tag vocabulary | up to 8 tags to tick and add |
+| AI Tags | paper page, Library batch panel ("AI tags") | title, categories, abstract and current tags, and the PDF text if you choose it; then, only for unclear tags, the nearest existing tags ([details](docs/ai-tags.md)) | up to 6 tags to tick and add, matched to your existing tags |
 | AI summary | paper page | "Abstract only", or "Abstract + PDF text" (first 40 pages, 60k characters) | summary + key points, saved as a note on request |
 | AI cleanup | Edit metadata and Library batch metadata, source "AI cleanup" | title, authors, journal | a candidate shown as a field diff; nothing is saved until you approve |
 
@@ -312,7 +316,8 @@ All routes except `/api/health`, `/api/login`, `/api/me` and `/mcp` need a sessi
 | `GET /api/metadata-review`, `POST /api/metadata-review/remove` `{source_ids}` | Papers `complete-metadata` could not complete in this library (fixed or deleted ones drop out); take papers off the list |
 | `GET /api/settings`, `PATCH /api/settings` | `settings get`, `settings update`, limited to an allowlist (storage cap, TeX rendering, contact addresses, home feed, search history, full-text worker, AI and MCP settings); API keys are write-only |
 | `GET /api/ai/models`, `POST /api/ai/test`, `GET /api/ai/schemas` | Provider model list, connection test, the JSON Schema and example each AI action uses (409 while AI is off) |
-| `POST /api/ai/tags/{id}`, `POST /api/ai/summary/{id}?pdf=`, `POST /api/ai/cleanup/{id}` | AI tag suggestions, summary, metadata cleanup; previews only, nothing is written |
+| `POST /api/ai/tags/{id}?mode=&pdf=`, `POST /api/ai/summary/{id}?pdf=`, `POST /api/ai/cleanup/{id}` | AI tag suggestions matched to existing tags, summary, metadata cleanup; previews only, except that tag suggestions can queue an alias for review |
+| `GET /api/tags/vocabulary`, `POST /api/tags/vocabulary/import`, `GET /api/tags/vocabulary/export.csv`, `POST /api/tags/vocabulary/aliases`, `DELETE /api/tags/vocabulary/aliases/{key}`, `GET /api/tags/vocabulary/pending`, `POST /api/tags/vocabulary/pending/{key}/approve` and `/reject` | Vocabulary CSV, aliases and aliases to review for AI tags (web-only, stored in `linxiv-web-tags.db`) |
 | `GET /api/mcp`, `POST /api/mcp/token`, `DELETE /api/mcp/token` | MCP status, create (shown once) or revoke the access token |
 | `POST/GET/DELETE /mcp` | MCP Streamable HTTP endpoint (bearer token; see above) |
 

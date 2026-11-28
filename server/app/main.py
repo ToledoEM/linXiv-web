@@ -47,9 +47,12 @@ from .routes import (
     notes,
     pdfs,
     projects,
+    repos,
     shared,
     sources,
+    stars,
     system,
+    tag_vocab,
     trash,
     user_settings,
     users,
@@ -59,7 +62,7 @@ from .routes import auth as auth_routes
 from .routes import logs as log_routes
 from .update_check import UpdateChecker
 
-__version__ = "0.1.4"
+__version__ = "0.2.0"
 log = logging.getLogger("app")
 access_log = logging.getLogger("app.access")
 # Polled or static: not worth a line each.
@@ -238,6 +241,8 @@ def create_app(
     app.include_router(mcp.endpoint)
     # /api/clip/{ping,pdf,bibtex} have their own bearer-token auth (browser add-on).
     app.include_router(clip.endpoint)
+    # GitHub's OAuth redirect back (its one-time state identifies the account).
+    app.include_router(stars.callback)
     guarded = [Depends(require_auth)]
     # Server-wide (logs, activity, updates, system, MCP): admins only. Every login
     # is admin in single-user mode.
@@ -270,7 +275,10 @@ def create_app(
     app.include_router(log_routes.router, dependencies=admin_only)
     app.include_router(activity_routes.router, dependencies=admin_only)
     # Before library: its GET /papers/{id:path} would swallow .../lookup.
+    app.include_router(tag_vocab.router, dependencies=guarded)
     app.include_router(metadata.router, dependencies=guarded)
+    app.include_router(repos.router, dependencies=guarded)
+    app.include_router(stars.router, dependencies=guarded)
     app.include_router(library.router, dependencies=guarded)
 
     if settings.static_dir and (settings.static_dir / "index.html").is_file():

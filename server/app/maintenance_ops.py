@@ -9,6 +9,7 @@ from . import (
     metadata_fill,
     metadata_refresh,
     pdf_check,
+    repo_find,
     tags_clean,
     trash_empty,
 )
@@ -18,6 +19,7 @@ OPS: list[Op] = [
     duplicates.OP,
     metadata_fill.OP,
     metadata_refresh.OP,
+    repo_find.OP,
     pdf_check.OP,
     db_backup.OP,
     authors_clean.OP,
