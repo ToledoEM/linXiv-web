@@ -49,6 +49,10 @@ The MCP server for Claude Code, Codex and OpenCode: switch it on, choose the too
 
 ![Integrations settings](../assets/screenshots/settings-integrations.png)
 
+### GitHub stars
+
+The **GitHub stars** card switches the GitHub stars page on, connects your GitHub account, and keeps a GitHub user name for importing public stars without signing in. See [GitHub stars](github-stars.md).
+
 ### Browser add-on
 
 The **Browser add-on** card creates the access token for the linXiv Firefox add-on. Each account has its own token, shown once. Papers it saves go to your library and onto the reading list **Imported - to check**. See [Browser add-on](../browser-add-on.md).

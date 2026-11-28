@@ -61,6 +61,8 @@ interface Props {
   onAnnotationsChanged: () => Promise<unknown> | void
   /** The PDF could not be fetched or parsed (e.g. file missing on disk). */
   onLoadError?: () => void
+  /** No highlights: selecting text only selects it (a starred repository's README). */
+  readOnly?: boolean
 }
 
 /** In-page PDF reader (desktop PdfReader): fit-width pages, a page indicator, a
@@ -74,6 +76,7 @@ export default function PdfReader({
   annotations,
   onAnnotationsChanged,
   onLoadError,
+  readOnly = false,
 }: Props) {
   const [numPages, setNumPages] = useState(0)
   const [page, setPage] = useState(1)
@@ -551,8 +554,8 @@ export default function PdfReader({
           if (selBar) setSelBar(null)
           if (popup) setPopup(null)
         }}
-        onMouseUp={onMouseUp}
-        onClick={onClick}
+        onMouseUp={readOnly ? undefined : onMouseUp}
+        onClick={readOnly ? undefined : onClick}
       >
         <Document
           file={file}

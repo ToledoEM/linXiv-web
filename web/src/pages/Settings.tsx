@@ -20,6 +20,8 @@ import FeedRules from '../FeedRules'
 import LoginSettings from '../LoginSettings'
 import FullTextIndex from '../FullTextIndex'
 import ClipTokenSettings from '../ClipTokenSettings'
+import GithubConnect from '../GithubConnect'
+import { setStarsEnabled } from '../starsEnabled'
 import OrcidBackfill from '../OrcidBackfill'
 import PaperTableSettings from '../PaperTableSettings'
 import PdfLayout from '../PdfLayout'
@@ -56,6 +58,7 @@ import { formSubmitOnCtrlEnter } from '../submitShortcut'
 type SectionId =
   | 'contacts'
   | 'repos'
+  | 'stars'
   | 'ai'
   | 'mcp'
   | 'storage'
@@ -69,6 +72,7 @@ type SectionId =
 const SECTIONS: Record<SectionId, (keyof UserSettings)[]> = {
   contacts: ['ARXIV_MAILTO', 'CROSSREF_MAILTO', 'OPENALEX_MAILTO', 'NCBI_API_KEY'],
   repos: ['web_repo_disabled', 'GITHUB_TOKEN'],
+  stars: ['web_repos_enabled', 'web_github_username'],
   update: ['web_update_check'],
   ai: [
     'ai_enabled',
@@ -214,6 +218,7 @@ export default function Settings() {
     setAiKeys(r.ai_keys)
     setGithubToken(r.github_token ?? null)
     setAiEnabled(r.settings.ai_enabled)
+    setStarsEnabled(r.settings.web_repos_enabled === true)
     setTexEnabled(r.settings.tex_rendering_enabled)
     setLookupPrefs(r.settings.web_lookup_source, r.settings.web_lookup_disabled)
   }
@@ -227,6 +232,7 @@ export default function Settings() {
     setAiKeys(r.ai_keys)
     setGithubToken(r.github_token ?? null)
     setAiEnabled(r.settings.ai_enabled)
+    setStarsEnabled(r.settings.web_repos_enabled === true)
     setTexEnabled(r.settings.tex_rendering_enabled)
     setLookupPrefs(r.settings.web_lookup_source, r.settings.web_lookup_disabled)
     setStatus({})
@@ -733,6 +739,45 @@ export default function Settings() {
           </form>
         )}
         <ClipTokenSettings />
+        <form onSubmit={save('stars')} onKeyDown={formSubmitOnCtrlEnter}>
+          <div className="card settings-section">
+            <h3>GitHub stars</h3>
+            <p className="muted small">
+              Import your starred GitHub repositories and star lists into this library. Each README is saved as a PDF
+              and its text is searchable on the GitHub stars page. Off until you switch it on.
+            </p>
+            <label className="check">
+              <input
+                type="checkbox"
+                checked={draft.web_repos_enabled}
+                onChange={(e) => set('web_repos_enabled', e.target.checked)}
+              />
+              Show the GitHub stars page
+            </label>
+            {saveBar('stars')}
+            {saved.web_repos_enabled && (
+              <>
+                <GithubConnect />
+                <details className="github-public">
+                  <summary className="small">Without linking: public stars of a GitHub user</summary>
+                  <label className="field">
+                    <span>GitHub user name</span>
+                    <input
+                      type="text"
+                      value={draft.web_github_username}
+                      maxLength={39}
+                      onChange={(e) => set('web_github_username', e.target.value.trim())}
+                    />
+                    <span className="muted small">
+                      Used only while no GitHub account is linked: that user's public stars, no star lists.
+                    </span>
+                  </label>
+                  {saveBar('stars')}
+                </details>
+              </>
+            )}
+          </div>
+        </form>
       </>
     ),
     admin: (

@@ -459,6 +459,23 @@ def _candidate_ids(path: Path) -> list[str]:
         conn.close()
 
 
+def _papers_with(path: Path, url: str) -> list[str]:
+    if not path.is_file():
+        return []
+    conn = _connect(path)
+    try:
+        return [
+            r[0]
+            for r in conn.execute(
+                "SELECT source_id FROM paper_repo WHERE url = ? AND status = 'confirmed' "
+                "ORDER BY source_id",
+                (url,),
+            )
+        ]
+    finally:
+        conn.close()
+
+
 def _reset_rejected(path: Path) -> int:
     if not path.is_file():
         return 0
@@ -614,3 +631,8 @@ async def repo_checked(lib: Library) -> dict[str, str]:
 
 async def mark_repo_checked(lib: Library, sid: str) -> None:
     await asyncio.to_thread(_mark_checked, _path(lib), sid, now())
+
+
+async def papers_with_repo(lib: Library, url: str) -> list[str]:
+    """Papers with this confirmed repository link (canonical URL)."""
+    return await asyncio.to_thread(_papers_with, _path(lib), url)

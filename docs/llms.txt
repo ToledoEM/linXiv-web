@@ -14,6 +14,7 @@ linXiv-web is a community project, not an official linXiv component. A FastAPI s
 - [Home feed](https://raw.githubusercontent.com/ToledoEM/linXiv-web/main/docs/guide/home-feed.md): library counts, RSS/Atom feeds and filter rules
 - [Library](https://raw.githubusercontent.com/ToledoEM/linXiv-web/main/docs/guide/library.md): paper table, search, filters and batch edits
 - [Paper page](https://raw.githubusercontent.com/ToledoEM/linXiv-web/main/docs/guide/papers.md): metadata, code and data repository links, versions, tags, notes, PDF reader and highlights
+- [GitHub stars](https://raw.githubusercontent.com/ToledoEM/linXiv-web/main/docs/guide/github-stars.md): import starred GitHub repositories and star lists, README PDFs, search, sign-in with GitHub
 - [Projects and reading lists](https://raw.githubusercontent.com/ToledoEM/linXiv-web/main/docs/guide/projects.md): projects, exports (BibTeX, Obsidian, Zotero, .lxproj) and reading lists
 - [Search and add papers](https://raw.githubusercontent.com/ToledoEM/linXiv-web/main/docs/guide/search-and-add.md): arXiv, OpenAlex, Crossref and local search; add by arXiv id, DOI or PDF link
 - [Authors, graph and tags](https://raw.githubusercontent.com/ToledoEM/linXiv-web/main/docs/guide/authors-graph-tags.md): author pages, merging, ORCID backfill, knowledge graph, tags

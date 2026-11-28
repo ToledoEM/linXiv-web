@@ -38,6 +38,7 @@ from .. import bib_store
 from ..cli import CLIError
 from ..doi import clean_doi, doi_or_none, is_valid_doi
 from ..pdf_name import pdf_file, title_from_file, year_from_file
+from ..repo_url import normalize as normalize_repo
 from .common import ident, library, run
 from .user_settings import disabled_sources, ncbi_api_key
 
@@ -111,6 +112,15 @@ class MetadataSourceIn(BaseModel):
     ref: str | None = Field(None, max_length=2000)
 
 
+class ReposIn(BaseModel):
+    """The paper's confirmed code and data repository links, as edited."""
+
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+    code: list[str] = Field(default_factory=list, max_length=20)
+    data: list[str] = Field(default_factory=list, max_length=20)
+
+
 class MetadataIn(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
 
@@ -133,6 +143,10 @@ class MetadataIn(BaseModel):
     # The candidate these values came from; omitted (a hand edit) keeps the
     # recorded source.
     metadata_source: MetadataSourceIn | None = None
+    # Confirmed repository links (app/bib_store.py `paper_repo`): the stored
+    # confirmed set becomes exactly these. Omitted = left as stored; links
+    # waiting for review and rejected ones are never touched.
+    repos: ReposIn | None = None
 
     @field_validator("title", "category", "doi", "url")
     @classmethod
@@ -198,6 +212,7 @@ async def save_metadata(request: Request, source_id: str, body: MetadataIn):
     sid = ident(source_id, "paper id")
     if not body.title:
         raise HTTPException(status_code=400, detail="title must not be blank")
+    repos = _repo_links(body.repos) if body.repos is not None else None
     tags = body.tags
     if tags is None:
         paper = await run(request, ["paper", "get", "--", sid])
@@ -212,7 +227,46 @@ async def save_metadata(request: Request, source_id: str, body: MetadataIn):
     args += [f"--tags={t}" for t in tags]
     out = await run(request, [*args, "--", sid])
     await _store_bib(request, sid, body)
+    if repos is not None:
+        await _store_repos(request, sid, repos)
     return out
+
+
+def _repo_links(body: ReposIn) -> dict[str, dict]:
+    """{canonical url: link} from the edited lists; 400 on a line that is not
+    an http(s) link or data DOI. Blank lines are skipped."""
+    out: dict[str, dict] = {}
+    for kind, lines in (("code", body.code), ("data", body.data)):
+        for raw in lines:
+            if not raw.strip():
+                continue
+            found = normalize_repo(raw, allow_other=True)
+            if found is None:
+                raise HTTPException(status_code=400, detail=f"not a repository link: {raw[:80]}")
+            out[found.url] = {
+                "url": found.url,
+                "kind": kind,
+                "host": found.host,
+                "origin": "manual",
+                "evidence": None,
+            }
+    return out
+
+
+async def _store_repos(request: Request, sid: str, wanted: dict[str, dict]) -> None:
+    lib = library(request)
+    stored = {r["url"]: r for r in await bib_store.repos(lib, sid)}
+    for url, row in stored.items():
+        if row["status"] == "confirmed" and url not in wanted:
+            await bib_store.delete_repo(lib, sid, row["id"])
+    new = []
+    for url, link in wanted.items():
+        row = stored.get(url)
+        if row is None:
+            new.append(link)
+        elif row["status"] != "confirmed" or row["kind"] != link["kind"]:
+            await bib_store.set_repo(lib, sid, row["id"], "confirmed", link["kind"])
+    await bib_store.add_repos(lib, sid, new, "confirmed")
 
 
 async def _store_bib(request: Request, sid: str, body: MetadataIn) -> None:

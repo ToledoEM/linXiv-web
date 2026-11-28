@@ -18,7 +18,12 @@ import type {
   ReposOptions,
   ReposScope,
   FeedRule,
+  GithubDeviceCode,
+  GithubPoll,
+  GithubStatus,
   Job,
+  StarRepo,
+  StarsOverview,
   LogsResponse,
   LogWindow,
   LookupSource,
@@ -126,6 +131,11 @@ export const missingTsvUrl = (library: string) =>
   `/api/maintenance/pdf-check/${encodeURIComponent(library)}/missing.tsv`
 /** Imported tag vocabulary and aliases as `tag,aliases,weight` CSV (GET downloads it). */
 export const tagVocabExportUrl = () => withLibrary('/api/tags/vocabulary/export.csv')
+/** A starred repository's README as PDF (GET opens it). */
+export const starPdfUrl = (id: number) => withLibrary(`/api/stars/${id}/pdf`)
+/** The filtered stars as CSV (GET downloads it). */
+export const starsExportUrl = (params: { q?: string; list?: number; language?: string; removed?: boolean }) =>
+  withLibrary(`/api/stars/export.csv${qs(params)}`)
 /** Duplicate groups of the library in view, one row per paper, tab separated. */
 export const duplicatesTsvUrl = () => withLibrary('/api/duplicates/export.tsv')
 
@@ -501,6 +511,42 @@ export const api = {
   refreshOptions: () => request<RefreshOptions>('GET', '/api/maintenance/metadata-refresh/options'),
   setRefreshOptions: (scope: RefreshScope) =>
     request<RefreshOptions>('PUT', '/api/maintenance/metadata-refresh/options', { scope }),
+  githubStatus: () => request<GithubStatus>('GET', '/api/github/status'),
+  /** Start GitHub's device flow; `privateRepos` also asks for the `repo` scope. */
+  githubConnect: (privateRepos: boolean) =>
+    request<GithubDeviceCode>('POST', '/api/github/connect', { private: privateRepos }),
+  githubPoll: () => request<GithubPoll>('POST', '/api/github/connect/poll'),
+  githubDisconnect: () => request<GithubStatus>('DELETE', '/api/github/connect'),
+  /** Sign in with a personal access token instead of the OAuth app (checked with GitHub). */
+  githubToken: (token: string) => request<GithubStatus>('POST', '/api/github/token', { token }),
+  /** "Link GitHub account": the device code for GitHub's access page, or GitHub's Authorize URL. */
+  githubLink: (privateRepos: boolean) =>
+    request<{ authorize?: string; device?: GithubDeviceCode }>(
+      'GET',
+      `/api/github/link?private=${privateRepos ? 'true' : 'false'}`,
+    ),
+  stars: (
+    params: {
+      q?: string
+      list?: number
+      language?: string
+      removed?: boolean
+      sort?: 'name' | 'description' | 'language' | 'lists' | 'stars' | 'starred' | 'pushed' | 'readme'
+      dir?: 'asc' | 'desc'
+      limit?: number
+      offset?: number
+    },
+    onResponse?: (res: Response) => void,
+  ) => request<StarRepo[]>('GET', `/api/stars${qs(params)}`, undefined, onResponse),
+  starsOverview: () => request<StarsOverview>('GET', '/api/stars/overview'),
+  star: (id: number) => request<StarRepo>('GET', `/api/stars/${id}`),
+  startStarsImport: () => started(request<Job>('POST', '/api/stars/import')),
+  /** Add one GitHub repository by URL or owner/name. */
+  addStar: (url: string) => request<StarRepo>('POST', '/api/stars', { url }),
+  refetchStarReadme: (id: number) => request<StarRepo>('POST', `/api/stars/${id}/readme`),
+  linkStarPaper: (id: number, sourceId: string) =>
+    request<{ papers: string[] }>('POST', `/api/stars/${id}/papers`, { source_id: sourceId }),
+  deleteStar: (id: number) => request<{ ok: boolean }>('DELETE', `/api/stars/${id}`),
   reposOptions: () => request<ReposOptions>('GET', '/api/maintenance/find-repos/options'),
   setReposOptions: (scope: ReposScope) =>
     request<ReposOptions>('PUT', '/api/maintenance/find-repos/options', { scope }),
