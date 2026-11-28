@@ -7,6 +7,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [Unreleased]
 
 ### Added
+- Code and data repository links on papers. The paper page has a Repositories section where you can add a GitHub, GitLab, Zenodo or other link by hand, or run **Find repositories**. That search checks the PDF text, Hugging Face Papers, Crossref and DataCite relations, Zenodo, GitHub search and `CITATION.cff`. Found links wait for Confirm or Reject. A rejected link is not offered again unless it is restored on its paper page or reset in **Settings → Library → Repository links**, which also picks the sources. The Library has a repository filter and a batch **Find repositories**, and the maintenance operation **Find repositories** searches papers on a schedule. Links are stored per library in `linxiv-web-bib.db`. Zenodo links point at the record's latest version. Optional `GITHUB_TOKEN` (server-wide) speeds up GitHub search.
 - AI tags are matched to the tags the library already has. The model suggests tags without seeing them; the server then merges spelling variants (case, plurals, British spelling, `sequencing`/`seq`), aliases and close tags, and asks the model a second, short question only about unclear ones. Tags of one family, such as `STAT1` and `STAT5`, never merge. Four modes (free, soft, mild, hard) set how many new tags a paper can get, and tags on more papers are preferred. New docs page [AI tags](docs/ai-tags.md).
 - Settings group **Tag vocabulary**: mode, new tags per paper, preference for frequent tags and PDF text; aliases, with a review list for aliases the model proposes; import and export of a vocabulary CSV (`tag,aliases,weight`, or a consolidation tag map `old_tag,new_tag,cluster,papers`). Stored per library in `linxiv-web-tags.db` and copied by server database backups.
 - The paper page and the Library batch panel choose the mode and the text source per run. Suggestions show the model's own wording when it was matched to an existing tag, and list what the mode left out and why.
@@ -19,6 +20,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - The sidebar navigation is labelled "Main" for screen readers.
 
 ### Fixed
+- PDFs that pypdf can't read, such as publisher PDFs whose fonts it rejects on every page, are read with PDFium (the library the image ships for linXiv) in a separate process. This covers PDF text for AI tags and summaries, the PDF full-text index and repository search. A page pypdf fails on is skipped instead of failing the whole file.
 - Opening a page from the sidebar with the keyboard moves focus into the page, so the next Tab reaches the page's own controls instead of the next sidebar link.
 - The PDF highlight popup keeps Tab inside it while open, and closing it returns focus to the reader.
 - Screen readers: the BibTeX/CSL import file picker on Add Paper has a label; the Settings group list is announced as navigation with the current group marked, instead of an incomplete tab list; collapsible notes report whether they are expanded; the PDF/details divider reports its position while dragged with the mouse.

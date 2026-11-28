@@ -24,6 +24,7 @@ linXiv-web reads these environment variables, usually from the `.env` file next 
 | `ARXIV_MAILTO`, `CROSSREF_MAILTO`, `OPENALEX_MAILTO` | none | Contact addresses sent to those services; override the values set in Settings |
 | `NCBI_API_KEY` | none | PubMed key; overrides the one set in Settings |
 | `GHCR_TOKEN` | none | GitHub token with `read:packages` for the update check, needed only if the image on ghcr.io is private; overrides the one set in Settings |
+| `GITHUB_TOKEN` | none | GitHub token for repository search ("Find repositories"): more and faster GitHub search queries. Read-only access to public repositories is enough; overrides the one set in Settings |
 | `GEMINI_API_KEY`, `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `GENAI_API_KEY_TAG_GEN` | none | AI provider keys (the last one is for the OpenAI-compatible endpoint); override the ones set in Settings |
 | `LINXIV_WEB_AI_ALLOWED_HOSTS` | none | Comma-separated host names the OpenAI-compatible base URL may use. Unset: any host except cloud metadata addresses (`169.254.0.0/16`, `fd00:ec2::254`, `100.100.100.200`), which are always refused |
 

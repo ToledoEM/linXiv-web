@@ -13,7 +13,7 @@ linXiv-web is a community project, not an official linXiv component. A FastAPI s
 
 - [Home feed](https://raw.githubusercontent.com/ToledoEM/linXiv-web/main/docs/guide/home-feed.md): library counts, RSS/Atom feeds and filter rules
 - [Library](https://raw.githubusercontent.com/ToledoEM/linXiv-web/main/docs/guide/library.md): paper table, search, filters and batch edits
-- [Paper page](https://raw.githubusercontent.com/ToledoEM/linXiv-web/main/docs/guide/papers.md): metadata, versions, tags, notes, PDF reader and highlights
+- [Paper page](https://raw.githubusercontent.com/ToledoEM/linXiv-web/main/docs/guide/papers.md): metadata, code and data repository links, versions, tags, notes, PDF reader and highlights
 - [Projects and reading lists](https://raw.githubusercontent.com/ToledoEM/linXiv-web/main/docs/guide/projects.md): projects, exports (BibTeX, Obsidian, Zotero, .lxproj) and reading lists
 - [Search and add papers](https://raw.githubusercontent.com/ToledoEM/linXiv-web/main/docs/guide/search-and-add.md): arXiv, OpenAlex, Crossref and local search; add by arXiv id, DOI or PDF link
 - [Authors, graph and tags](https://raw.githubusercontent.com/ToledoEM/linXiv-web/main/docs/guide/authors-graph-tags.md): author pages, merging, ORCID backfill, knowledge graph, tags
@@ -21,7 +21,7 @@ linXiv-web is a community project, not an official linXiv component. A FastAPI s
 - [Trash and backups](https://raw.githubusercontent.com/ToledoEM/linXiv-web/main/docs/guide/trash-backup.md): trash, restore, database backup and import, settings export and import
 - [Multi-user and accounts](https://raw.githubusercontent.com/ToledoEM/linXiv-web/main/docs/server-admin/index.md): multi-user mode, accounts, roles, shared library, passwords
 - [Where the data lives](https://raw.githubusercontent.com/ToledoEM/linXiv-web/main/docs/server-admin/data.md): library folders inside data/ and how to back them up
-- [Maintenance operations](https://raw.githubusercontent.com/ToledoEM/linXiv-web/main/docs/server-admin/maintenance.md): duplicates, metadata of new papers, metadata refresh, PDF check, server backups, authors and tags without papers, empty trash
+- [Maintenance operations](https://raw.githubusercontent.com/ToledoEM/linXiv-web/main/docs/server-admin/maintenance.md): duplicates, metadata of new papers, metadata refresh, finding repositories, PDF check, server backups, authors and tags without papers, empty trash
 - [Background jobs and MCP](https://raw.githubusercontent.com/ToledoEM/linXiv-web/main/docs/server-admin/jobs-mcp.md): jobs and the MCP server with several libraries
 
 ## AI and agents
