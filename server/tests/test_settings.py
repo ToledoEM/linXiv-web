@@ -39,12 +39,14 @@ def test_get_settings_hides_unlisted_keys(client, fake, monkeypatch):
         "web_tag_use_pdf": False,
         "mcp_enabled": False,
         "mcp_profile": "read",
+        "web_repo_disabled": "",
         "NCBI_API_KEY": "",
         "GEMINI_API_KEY": "",
         "OPENAI_API_KEY": "",
         "ANTHROPIC_API_KEY": "",
         "GENAI_API_KEY_TAG_GEN": "",
         "GHCR_TOKEN": "",
+        "GITHUB_TOKEN": "",
     }
     assert "p2p_relay_auth_token" not in r.text
     assert body["env_overrides"] == ["CROSSREF_MAILTO"]

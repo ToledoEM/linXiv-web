@@ -24,6 +24,8 @@ import OrcidBackfill from '../OrcidBackfill'
 import PaperTableSettings from '../PaperTableSettings'
 import PdfLayout from '../PdfLayout'
 import PdfTextIndex from '../PdfTextIndex'
+import { RejectedReset } from '../RepoLinks'
+import { REPO_SOURCE_LABELS } from '../repoLabels'
 import { splitSettingsHash } from '../settingsHash'
 import SettingsSubnav from '../SettingsSubnav'
 import TagVocabSettings from '../TagVocabSettings'
@@ -42,15 +44,18 @@ import type {
   LookupSource,
   NcbiKeyStatus,
   SettingsResponse,
+  RepoSource,
   TagMode,
   UserSettings,
 } from '../types'
+import { REPO_SOURCES } from '../types'
 import { setTexEnabled } from '../texStore'
 import { formSubmitOnCtrlEnter } from '../submitShortcut'
 
 // Each card saves on its own: only that card's keys go in its PATCH.
 type SectionId =
   | 'contacts'
+  | 'repos'
   | 'ai'
   | 'mcp'
   | 'storage'
@@ -63,6 +68,7 @@ type SectionId =
   | 'tags'
 const SECTIONS: Record<SectionId, (keyof UserSettings)[]> = {
   contacts: ['ARXIV_MAILTO', 'CROSSREF_MAILTO', 'OPENALEX_MAILTO', 'NCBI_API_KEY'],
+  repos: ['web_repo_disabled', 'GITHUB_TOKEN'],
   update: ['web_update_check'],
   ai: [
     'ai_enabled',
@@ -125,6 +131,7 @@ export default function Settings() {
   const [envOverrides, setEnvOverrides] = useState<string[]>([])
   const [ncbi, setNcbi] = useState<NcbiKeyStatus | null>(null)
   const [aiKeys, setAiKeys] = useState<Record<AiKeyName, NcbiKeyStatus> | null>(null)
+  const [githubToken, setGithubToken] = useState<NcbiKeyStatus | null>(null)
   const [storageMb, setStorageMb] = useState<number | null>(null)
   const [error, setError] = useState('')
   const [status, setStatus] = useState<Partial<Record<SectionId, string>>>({})
@@ -155,6 +162,7 @@ export default function Settings() {
         setEnvOverrides(r.env_overrides)
         setNcbi(r.ncbi_api_key)
         setAiKeys(r.ai_keys)
+        setGithubToken(r.github_token ?? null)
       })
       .catch((err) => setError((err as Error).message))
     api
@@ -186,6 +194,14 @@ export default function Settings() {
     if (!on && draft.web_lookup_source === source) set('web_lookup_source', 'auto')
   }
 
+  const repoOff = new Set((draft.web_repo_disabled ?? '').split(',').filter(Boolean))
+  const toggleRepoSource = (source: RepoSource, on: boolean) => {
+    const next = new Set(repoOff)
+    if (on) next.delete(source)
+    else next.add(source)
+    set('web_repo_disabled', REPO_SOURCES.filter((v) => next.has(v)).join(','))
+  }
+
   const changed = (id: SectionId) => SECTIONS[id].filter((k) => draft[k] !== saved[k])
   const pick = (from: UserSettings, id: SectionId) => Object.fromEntries(SECTIONS[id].map((k) => [k, from[k]]))
 
@@ -196,6 +212,7 @@ export default function Settings() {
     setEnvOverrides(r.env_overrides)
     setNcbi(r.ncbi_api_key)
     setAiKeys(r.ai_keys)
+    setGithubToken(r.github_token ?? null)
     setAiEnabled(r.settings.ai_enabled)
     setTexEnabled(r.settings.tex_rendering_enabled)
     setLookupPrefs(r.settings.web_lookup_source, r.settings.web_lookup_disabled)
@@ -208,6 +225,7 @@ export default function Settings() {
     setEnvOverrides(r.env_overrides)
     setNcbi(r.ncbi_api_key)
     setAiKeys(r.ai_keys)
+    setGithubToken(r.github_token ?? null)
     setAiEnabled(r.settings.ai_enabled)
     setTexEnabled(r.settings.tex_rendering_enabled)
     setLookupPrefs(r.settings.web_lookup_source, r.settings.web_lookup_disabled)
@@ -465,6 +483,63 @@ export default function Settings() {
               </span>
             </label>
             {saveBar('lookup')}
+          </div>
+        </form>
+        <form onSubmit={save('repos')} onKeyDown={formSubmitOnCtrlEnter}>
+          <div className="card settings-section">
+            <h3>Repository links</h3>
+            <p className="muted small">
+              Where "Find repositories" looks for a paper's code and data (paper page, Library selection, maintenance).
+              Every link it finds waits for Confirm or Reject.
+            </p>
+            <div className="field">
+              <span>Sources</span>
+              {REPO_SOURCES.map((s) => (
+                <label key={s} className="check">
+                  <input
+                    type="checkbox"
+                    checked={!repoOff.has(s)}
+                    onChange={(e) => toggleRepoSource(s, e.target.checked)}
+                  />
+                  {REPO_SOURCE_LABELS[s].label} <span className="muted small">({REPO_SOURCE_LABELS[s].hint})</span>
+                </label>
+              ))}
+            </div>
+            {admin && (
+              <label className="field">
+                <span>GitHub token (server-wide)</span>
+                <input
+                  type="password"
+                  autoComplete="off"
+                  spellCheck={false}
+                  value={draft.GITHUB_TOKEN ?? ''}
+                  placeholder={githubToken?.set ? 'Enter a new token to replace it' : 'Paste a GitHub token'}
+                  onChange={(e) => set('GITHUB_TOKEN', e.target.value.trim())}
+                />
+                <span className="muted small">
+                  {githubToken?.source === 'env'
+                    ? `Set by the server environment (…${githubToken.last4}); it takes precedence.`
+                    : githubToken?.set
+                      ? `Token saved (…${githubToken.last4}).`
+                      : 'Not set: GitHub search runs fewer, slower queries.'}{' '}
+                  A fine-grained token with read-only access to public repositories is enough.
+                </span>
+              </label>
+            )}
+            {admin && githubToken?.source === 'settings' && (
+              <div className="actions">
+                <button
+                  type="button"
+                  className="link danger-link"
+                  disabled={busy !== null}
+                  onClick={() => run('repos', () => api.updateSettings({ GITHUB_TOKEN: '' }), 'GitHub token removed.')}
+                >
+                  Remove GitHub token
+                </button>
+              </div>
+            )}
+            <RejectedReset />
+            {saveBar('repos')}
           </div>
         </form>
         <form onSubmit={save('contacts')} onKeyDown={formSubmitOnCtrlEnter}>

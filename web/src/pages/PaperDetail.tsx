@@ -22,6 +22,7 @@ import Highlights from '../Highlights'
 import MetadataEditor from '../MetadataEditor'
 import { BIB_FIELDS } from '../metadataFields'
 import Notes from '../Notes'
+import RepoLinks from '../RepoLinks'
 import TagModePicker, { type TagRunOptions } from '../TagModePicker'
 import TagSuggestions from '../TagSuggestions'
 import { toggled } from '../projects'
@@ -566,6 +567,13 @@ export default function PaperDetail() {
               <div className="actions">
                 <CopyToMine ids={[sid]} />
               </div>
+            </details>
+          )}
+
+          {!editingMeta && (
+            <details className="paper-section" open>
+              <summary>Repositories</summary>
+              <RepoLinks key={sid} sourceId={sid} readOnly={ro} />
             </details>
           )}
 

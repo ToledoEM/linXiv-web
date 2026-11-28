@@ -6,7 +6,7 @@ The Library lists every paper, 50 per page by default, with a page-size choice a
 
 ## Searching and filtering
 
-The search box covers title, abstract, authors, ids, tags, notes and indexed full text. A query of 3 or more characters also searches the TeX source and PDF text that linXiv has indexed. The chips above the table filter by PDF (All, Has PDF, No PDF) and the tag menu filters by one tag or by untagged papers.
+The search box covers title, abstract, authors, ids, tags, notes and indexed full text. A query of 3 or more characters also searches the TeX source and PDF text that linXiv has indexed. The chips above the table filter by PDF (All, Has PDF, No PDF) and by repository: **Has repository** (a confirmed code or data link), **No repository**, or **Links to review** (links a search found that wait for Confirm or Reject on the paper page). The tag menu filters by one tag or by untagged papers.
 
 Filters, sort order and page number are kept in the address bar, so a reload or the Back button returns to the same view, and you can bookmark it.
 
@@ -26,7 +26,8 @@ Tick papers and open **batch edit** to:
 
 - look up and apply metadata from Crossref, arXiv, OpenAlex, PubMed or bioRxiv/medRxiv, with a field diff before anything is saved. The diff includes the BibTeX fields the source holds, marked *(BibTeX)*. Rows whose stored value is empty come ticked; a row that would replace a stored value stays unticked until you tick it. A Crossref or OpenAlex match found by title has no BibTeX fields to show; on save linXiv-web reads them and fills the empty ones;
 - add or remove tags, or ask the AI for tags if AI features are on;
-- export the selection as a `.bib` file.
+- export the selection as a `.bib` file;
+- **Find repositories** for the selected papers, in the background. Results show up under the **Links to review** filter. See [Paper page](papers.md#repositories).
 
 While a batch runs, leaving the page asks for confirmation, because leaving stops the batch.
 

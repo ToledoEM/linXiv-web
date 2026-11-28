@@ -45,6 +45,52 @@ export interface Paper {
   bib?: BibFields
   /** GET /api/papers/{id} only: where the metadata last came from; null = not recorded. */
   metadata_source?: MetadataSource | null
+  /** GET /api/papers/{id} only: confirmed code and data repository links. */
+  repos?: RepoLink[]
+}
+
+export type RepoKind = 'code' | 'data'
+export type RepoStatus = 'confirmed' | 'candidate' | 'rejected'
+export type RepoOrigin =
+  | 'manual'
+  | 'pdf'
+  | 'huggingface'
+  | 'crossref'
+  | 'datacite'
+  | 'zenodo'
+  | 'github'
+  | 'citation_cff'
+
+/** A paper's code or data repository link (server-side, per library). */
+export interface RepoLink {
+  id: number
+  url: string
+  kind: RepoKind
+  /** github, gitlab, zenodo, huggingface, ... or "other". */
+  host: string
+  origin: RepoOrigin
+  status: RepoStatus
+  /** Why a search proposed it (PDF snippet, API field); null for manual links. */
+  evidence: string | null
+  added_at: string
+}
+
+export interface RepoLinks {
+  source_id: string
+  links: RepoLink[]
+  /** POST .../repos/detect only: links the search added. */
+  new?: number
+}
+
+/** Repository search sources, in the order they run (Settings → Library → Repository links). */
+export const REPO_SOURCES = ['pdf', 'huggingface', 'crossref', 'datacite', 'zenodo', 'github'] as const
+export type RepoSource = (typeof REPO_SOURCES)[number]
+
+export type ReposScope = 'unchecked' | 'stale'
+export interface ReposOptions {
+  scope: ReposScope
+  all_scopes: ReposScope[]
+  stale_days: number
 }
 
 /** BibTeX fields kept next to linXiv's own (title, authors, journal, year, DOI, URL). */
@@ -141,6 +187,10 @@ export interface UserSettings {
   web_update_check: UpdateMode
   /** Write-only GitHub token (read:packages) for the release check. */
   GHCR_TOKEN: string
+  /** Server-wide GitHub token for repository search (write-only, admins). */
+  GITHUB_TOKEN: string
+  /** Repository search sources switched off: comma list, "" = all on. */
+  web_repo_disabled: string
   /** Write-only: always "" from the server; send a new key to set it, "" to remove. */
   NCBI_API_KEY: string
   /** AI features master switch (off by default). */
@@ -355,6 +405,8 @@ export interface SettingsResponse {
   ai_keys: Record<AiKeyName, NcbiKeyStatus>
   /** GitHub token for the release check; the token itself is never returned. */
   ghcr_token: NcbiKeyStatus
+  /** GitHub token for repository search; admins only. */
+  github_token?: NcbiKeyStatus
 }
 
 export type UpdateMode = 'off' | 'daily' | 'weekly' | 'monthly'

@@ -147,6 +147,7 @@ async def list_papers(
     sort: SortKey = "published",
     dir: Literal["asc", "desc"] | None = None,
     pdf: Literal["has", "none"] | None = None,
+    repo: Literal["has", "none", "candidate"] | None = None,
 ):
     """Library listing. `q`/`tag`/`untagged`/`pdf` filter `linxiv list` by title,
     abstract, id, DOI, authors, tags (or none) and whether a PDF is saved; every word
@@ -154,6 +155,7 @@ async def list_papers(
     takes `paper search` hits (indexed TeX full text and note titles/bodies);
     papers found only that way carry `deep_match: true`. If that search fails the
     plain matches still return, with an `X-Deep-Search-Error` header.
+    `repo` keeps papers with a confirmed code/data link, none, or links to review.
     `sort` authors/category/tags/pdf orders the whole result before paging.
     `X-Total-Count` carries the number of papers across all pages.
     `fulltext` alone returns the `paper search` hits only."""
@@ -187,8 +189,17 @@ async def list_papers(
             response.headers["X-Deep-Search-Error"] = (
                 e.message[:200].encode("ascii", "replace").decode()
             )
+    with_repo: set[str] | None = None
+    if repo is not None:
+        statuses = ("candidate",) if repo == "candidate" else ("confirmed",)
+        rows = await bib_store.repos_many(
+            library(request), [str(p.get("source_id")) for p in papers], statuses
+        )
+        with_repo = set(rows)
     hits = []
     for p in papers:
+        if with_repo is not None and (str(p.get("source_id")) in with_repo) != (repo != "none"):
+            continue
         if tag is not None and tag not in (p.get("tags") or []):
             continue
         if untagged and p.get("tags"):
@@ -291,12 +302,20 @@ async def remove_tags(
 
 @router.get("/papers/{source_id:path}")
 async def get_paper(request: Request, source_id: str):
-    """The CLI record, plus `bib` (BibTeX fields linXiv does not store) and
-    `metadata_source` ({source, ref} or null; app/bib_store.py)."""
+    """The CLI record, plus `bib` (BibTeX fields linXiv does not store),
+    `metadata_source` ({source, ref} or null) and `repos` (confirmed code and
+    data links; app/bib_store.py)."""
     paper = _annotate(request, await run(request, ["paper", "get", "--", ident(source_id)]))
     if isinstance(paper, dict) and paper.get("source_id"):
-        extra = await bib_store.get(library(request), str(paper["source_id"]))
-        paper = {**paper, "bib": extra["bib"], "metadata_source": extra["metadata_source"]}
+        lib = library(request)
+        sid = str(paper["source_id"])
+        extra = await bib_store.get(lib, sid)
+        paper = {
+            **paper,
+            "bib": extra["bib"],
+            "metadata_source": extra["metadata_source"],
+            "repos": await bib_store.repos(lib, sid, ("confirmed",)),
+        }
     return paper
 
 

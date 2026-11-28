@@ -47,6 +47,7 @@ from .routes import (
     notes,
     pdfs,
     projects,
+    repos,
     shared,
     sources,
     system,
@@ -273,6 +274,7 @@ def create_app(
     # Before library: its GET /papers/{id:path} would swallow .../lookup.
     app.include_router(tag_vocab.router, dependencies=guarded)
     app.include_router(metadata.router, dependencies=guarded)
+    app.include_router(repos.router, dependencies=guarded)
     app.include_router(library.router, dependencies=guarded)
 
     if settings.static_dir and (settings.static_dir / "index.html").is_file():

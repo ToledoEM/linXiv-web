@@ -12,6 +12,11 @@ import type {
   FillOptions,
   RefreshOptions,
   RefreshScope,
+  RepoKind,
+  RepoLinks,
+  RepoStatus,
+  ReposOptions,
+  ReposScope,
   FeedRule,
   Job,
   LogsResponse,
@@ -275,12 +280,26 @@ export const api = {
     sort?: string
     dir?: 'asc' | 'desc'
     pdf?: 'has' | 'none'
+    /** has: a confirmed repository link; none: no link; candidate: links to review. */
+    repo?: 'has' | 'none' | 'candidate'
     },
     onResponse?: (res: Response) => void,
   ) => request<Paper[]>('GET', `/api/papers${qs(params)}`, undefined, onResponse),
   paper: (id: string) => request<Paper>('GET', `/api/papers/${idPath(id)}`),
   versions: (id: string) => request<PaperVersions>('GET', `/api/papers/${idPath(id)}/versions`),
   deletePaper: (id: string) => request('DELETE', `/api/papers/${idPath(id)}`),
+  repoLinks: (id: string) => request<RepoLinks>('GET', `/api/papers/${idPath(id)}/repos`),
+  addRepoLink: (id: string, url: string, kind?: RepoKind) =>
+    request<RepoLinks>('POST', `/api/papers/${idPath(id)}/repos`, { url, kind }),
+  /** Search every source switched on for this paper; new links are candidates. */
+  findRepoLinks: (id: string) => request<RepoLinks>('POST', `/api/papers/${idPath(id)}/repos/detect`),
+  updateRepoLink: (id: string, repoId: number, change: { status?: RepoStatus; kind?: RepoKind }) =>
+    request<RepoLinks>('PATCH', `/api/papers/${idPath(id)}/repos/${repoId}`, change),
+  deleteRepoLink: (id: string, repoId: number) =>
+    request<RepoLinks>('DELETE', `/api/papers/${idPath(id)}/repos/${repoId}`),
+  startFindRepoLinks: (ids: string[]) => started(request<Job>('POST', '/api/repo-links/detect', { ids })),
+  rejectedRepoLinks: () => request<{ count: number }>('GET', '/api/repo-links/rejected'),
+  resetRejectedRepoLinks: () => request<{ reset: number }>('POST', '/api/repo-links/rejected/reset'),
   saveMetadata: (id: string, body: MetadataInput) =>
     request<Paper>('PUT', `/api/papers/${idPath(id)}/metadata`, body),
   /** `byFileName`: search by the title in the PDF's file name, not the stored DOI/title. */
@@ -482,6 +501,9 @@ export const api = {
   refreshOptions: () => request<RefreshOptions>('GET', '/api/maintenance/metadata-refresh/options'),
   setRefreshOptions: (scope: RefreshScope) =>
     request<RefreshOptions>('PUT', '/api/maintenance/metadata-refresh/options', { scope }),
+  reposOptions: () => request<ReposOptions>('GET', '/api/maintenance/find-repos/options'),
+  setReposOptions: (scope: ReposScope) =>
+    request<ReposOptions>('PUT', '/api/maintenance/find-repos/options', { scope }),
   pdfCheck: () => request<{ libraries: PdfCheckReport[] }>('GET', '/api/maintenance/pdf-check'),
   pdfCheckOptions: () => request<PdfCheckOptions>('GET', '/api/maintenance/pdf-check/options'),
   setPdfCheckOptions: (skip: string[]) =>

@@ -12,6 +12,24 @@ The diff also lists the BibTeX fields the source holds that linXiv has no column
 
 A paper can be saved without authors; linXiv then stores the author as `Unknown`.
 
+## Repositories
+
+The Repositories section lists the paper's code and data links, with Code and Data in separate rows. **Add a link** takes a repository URL or a data DOI, such as `https://github.com/owner/repo` or `10.5281/zenodo.123`. linXiv-web stores the canonical form: no `.git`, no `/tree/main`, and a Zenodo DOI saved as its record page. **Kind** picks Code or Data when the guess is wrong, and **Is data** / **Is code** changes it later.
+
+**Find repositories** searches for links the paper does not have yet:
+
+- the saved PDF's text: links to GitHub, GitLab, Bitbucket, Codeberg, Hugging Face, Zenodo, figshare, Dryad and OSF, and data DOIs. A link found under a "Code availability" or "Data availability" heading says so. When pypdf can't read a PDF, PDFium reads it instead;
+- Hugging Face Papers, for arXiv papers: the repository linked to the paper there;
+- Crossref relations of the DOI (supplements the publisher registered), or DataCite when Crossref has no record;
+- Zenodo: records that name the paper's DOI as what they supplement, document or are cited by. A paper with no DOI is matched by exact title;
+- GitHub search by DOI, arXiv id and title, only when no other source found the paper's code. A hit is kept only when the top of its README carries the DOI, the arXiv id or the title. A GitHub repository found by any source is also checked for a Zenodo DOI in its `CITATION.cff`.
+
+A Zenodo link points at the record's latest version; a paper often cites an older version or the id that covers all versions, and the evidence keeps the id it cited.
+
+Nothing found is linked until you choose. Each result is listed under **Links to review** with the source and the text it was found in. **Confirm** links it; **Reject** hides it from later searches, and **Undo** next to it takes the rejection back. Older rejected links sit under **Rejected (N)**, each with **Restore**. **Settings → Library → Repository links** picks the sources and can reset every rejected link at once.
+
+Library and project selections have the same **Find repositories** action, and the [Find repositories](../server-admin/maintenance.md) maintenance operation searches papers on a schedule.
+
 ## PDF reader
 
 **View PDF** opens the PDF to the right of the page. Drag the bar between the two panes to resize them; the width is remembered in your browser. Scrolling inside the PDF stays inside the PDF. On narrow screens the panes stack.
