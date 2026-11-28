@@ -12,8 +12,18 @@ import type {
   FillOptions,
   RefreshOptions,
   RefreshScope,
+  RepoKind,
+  RepoLinks,
+  RepoStatus,
+  ReposOptions,
+  ReposScope,
   FeedRule,
+  GithubDeviceCode,
+  GithubPoll,
+  GithubStatus,
   Job,
+  StarRepo,
+  StarsOverview,
   LogsResponse,
   LogWindow,
   LookupSource,
@@ -121,6 +131,11 @@ export const missingTsvUrl = (library: string) =>
   `/api/maintenance/pdf-check/${encodeURIComponent(library)}/missing.tsv`
 /** Imported tag vocabulary and aliases as `tag,aliases,weight` CSV (GET downloads it). */
 export const tagVocabExportUrl = () => withLibrary('/api/tags/vocabulary/export.csv')
+/** A starred repository's README as PDF (GET opens it). */
+export const starPdfUrl = (id: number) => withLibrary(`/api/stars/${id}/pdf`)
+/** The filtered stars as CSV (GET downloads it). */
+export const starsExportUrl = (params: { q?: string; list?: number; language?: string; removed?: boolean }) =>
+  withLibrary(`/api/stars/export.csv${qs(params)}`)
 /** Duplicate groups of the library in view, one row per paper, tab separated. */
 export const duplicatesTsvUrl = () => withLibrary('/api/duplicates/export.tsv')
 
@@ -275,12 +290,26 @@ export const api = {
     sort?: string
     dir?: 'asc' | 'desc'
     pdf?: 'has' | 'none'
+    /** has: a confirmed repository link; none: no link; candidate: links to review. */
+    repo?: 'has' | 'none' | 'candidate'
     },
     onResponse?: (res: Response) => void,
   ) => request<Paper[]>('GET', `/api/papers${qs(params)}`, undefined, onResponse),
   paper: (id: string) => request<Paper>('GET', `/api/papers/${idPath(id)}`),
   versions: (id: string) => request<PaperVersions>('GET', `/api/papers/${idPath(id)}/versions`),
   deletePaper: (id: string) => request('DELETE', `/api/papers/${idPath(id)}`),
+  repoLinks: (id: string) => request<RepoLinks>('GET', `/api/papers/${idPath(id)}/repos`),
+  addRepoLink: (id: string, url: string, kind?: RepoKind) =>
+    request<RepoLinks>('POST', `/api/papers/${idPath(id)}/repos`, { url, kind }),
+  /** Search every source switched on for this paper; new links are candidates. */
+  findRepoLinks: (id: string) => request<RepoLinks>('POST', `/api/papers/${idPath(id)}/repos/detect`),
+  updateRepoLink: (id: string, repoId: number, change: { status?: RepoStatus; kind?: RepoKind }) =>
+    request<RepoLinks>('PATCH', `/api/papers/${idPath(id)}/repos/${repoId}`, change),
+  deleteRepoLink: (id: string, repoId: number) =>
+    request<RepoLinks>('DELETE', `/api/papers/${idPath(id)}/repos/${repoId}`),
+  startFindRepoLinks: (ids: string[]) => started(request<Job>('POST', '/api/repo-links/detect', { ids })),
+  rejectedRepoLinks: () => request<{ count: number }>('GET', '/api/repo-links/rejected'),
+  resetRejectedRepoLinks: () => request<{ reset: number }>('POST', '/api/repo-links/rejected/reset'),
   saveMetadata: (id: string, body: MetadataInput) =>
     request<Paper>('PUT', `/api/papers/${idPath(id)}/metadata`, body),
   /** `byFileName`: search by the title in the PDF's file name, not the stored DOI/title. */
@@ -482,6 +511,45 @@ export const api = {
   refreshOptions: () => request<RefreshOptions>('GET', '/api/maintenance/metadata-refresh/options'),
   setRefreshOptions: (scope: RefreshScope) =>
     request<RefreshOptions>('PUT', '/api/maintenance/metadata-refresh/options', { scope }),
+  githubStatus: () => request<GithubStatus>('GET', '/api/github/status'),
+  /** Start GitHub's device flow; `privateRepos` also asks for the `repo` scope. */
+  githubConnect: (privateRepos: boolean) =>
+    request<GithubDeviceCode>('POST', '/api/github/connect', { private: privateRepos }),
+  githubPoll: () => request<GithubPoll>('POST', '/api/github/connect/poll'),
+  githubDisconnect: () => request<GithubStatus>('DELETE', '/api/github/connect'),
+  /** Sign in with a personal access token instead of the OAuth app (checked with GitHub). */
+  githubToken: (token: string) => request<GithubStatus>('POST', '/api/github/token', { token }),
+  /** "Link GitHub account": the device code for GitHub's access page, or GitHub's Authorize URL. */
+  githubLink: (privateRepos: boolean) =>
+    request<{ authorize?: string; device?: GithubDeviceCode }>(
+      'GET',
+      `/api/github/link?private=${privateRepos ? 'true' : 'false'}`,
+    ),
+  stars: (
+    params: {
+      q?: string
+      list?: number
+      language?: string
+      removed?: boolean
+      sort?: 'name' | 'description' | 'language' | 'lists' | 'stars' | 'starred' | 'pushed' | 'readme'
+      dir?: 'asc' | 'desc'
+      limit?: number
+      offset?: number
+    },
+    onResponse?: (res: Response) => void,
+  ) => request<StarRepo[]>('GET', `/api/stars${qs(params)}`, undefined, onResponse),
+  starsOverview: () => request<StarsOverview>('GET', '/api/stars/overview'),
+  star: (id: number) => request<StarRepo>('GET', `/api/stars/${id}`),
+  startStarsImport: () => started(request<Job>('POST', '/api/stars/import')),
+  /** Add one GitHub repository by URL or owner/name. */
+  addStar: (url: string) => request<StarRepo>('POST', '/api/stars', { url }),
+  refetchStarReadme: (id: number) => request<StarRepo>('POST', `/api/stars/${id}/readme`),
+  linkStarPaper: (id: number, sourceId: string) =>
+    request<{ papers: string[] }>('POST', `/api/stars/${id}/papers`, { source_id: sourceId }),
+  deleteStar: (id: number) => request<{ ok: boolean }>('DELETE', `/api/stars/${id}`),
+  reposOptions: () => request<ReposOptions>('GET', '/api/maintenance/find-repos/options'),
+  setReposOptions: (scope: ReposScope) =>
+    request<ReposOptions>('PUT', '/api/maintenance/find-repos/options', { scope }),
   pdfCheck: () => request<{ libraries: PdfCheckReport[] }>('GET', '/api/maintenance/pdf-check'),
   pdfCheckOptions: () => request<PdfCheckOptions>('GET', '/api/maintenance/pdf-check/options'),
   setPdfCheckOptions: (skip: string[]) =>

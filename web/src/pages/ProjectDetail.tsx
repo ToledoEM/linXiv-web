@@ -8,6 +8,7 @@ import { DoiLine, ErrorText, PaperColGroup, SortHeader, TagCell } from '../compo
 import { paperLabel } from '../format'
 import { loadSort, nextSort, parsePaperSort, saveSort, sortPapers, type PaperSortKey } from '../paperSort'
 import { DeleteButton, ProjectForm, Swatch } from '../projectParts'
+import { FindReposButton } from '../RepoLinks'
 import { failedMessage, isReadingList, READING_LIST_TAG, toggled } from '../projects'
 import { tableMinWidth, useTableColumns, type ColumnKey } from '../tableColumns'
 import { MathText } from '../tex'
@@ -398,6 +399,7 @@ export default function ProjectDetail() {
             {selected.size} paper{selected.size === 1 ? '' : 's'} selected
           </span>
           <span className="grow" />
+          <FindReposButton ids={selected} />
           <button className="link" onClick={() => setSelected(new Set())} disabled={busy}>
             Clear
           </button>

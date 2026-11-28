@@ -56,6 +56,10 @@ ENTRYPOINT ["linxiv"]
 # --- Server tests + lint, with the real CLI for the integration test ---
 #   docker build --target server-test .
 FROM python:3.15-slim-bookworm@sha256:498829c717b1e59fc42f0e7865eafe4e04ca0f70a3769d4ae70ba218df54507c AS server-test
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends \
+       libpango-1.0-0 libpangoft2-1.0-0 libharfbuzz0b fonts-dejavu-core \
+    && rm -rf /var/lib/apt/lists/*
 COPY --from=ghcr.io/astral-sh/uv:0.8@sha256:1d31be550ff927957472b2a491dc3de1ea9b5c2d319a9cea5b6a48021e2990a6 /uv /usr/local/bin/uv
 COPY --from=cli-build /out/linxiv /usr/local/bin/linxiv
 COPY --from=cli-build /out/linxiv-mcp /usr/local/bin/linxiv-mcp
@@ -79,8 +83,10 @@ RUN npm run build
 
 # --- Stage 3: Python runtime ---
 FROM python:3.15-slim-bookworm@sha256:498829c717b1e59fc42f0e7865eafe4e04ca0f70a3769d4ae70ba218df54507c AS runtime
+# Pango + a font: WeasyPrint renders starred repositories' READMEs to PDF.
 RUN apt-get update \
     && apt-get install -y --no-install-recommends ca-certificates \
+       libpango-1.0-0 libpangoft2-1.0-0 libharfbuzz0b fonts-dejavu-core \
     && rm -rf /var/lib/apt/lists/*
 COPY --from=ghcr.io/astral-sh/uv:0.8@sha256:1d31be550ff927957472b2a491dc3de1ea9b5c2d319a9cea5b6a48021e2990a6 /uv /usr/local/bin/uv
 

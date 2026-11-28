@@ -57,6 +57,22 @@ def _offline_bib_fields(monkeypatch):
     monkeypatch.setattr(metadata, "_get_json", nothing)
 
 
+@pytest.fixture(autouse=True)
+def _offline_repo_search(monkeypatch):
+    """Repository search calls Hugging Face, Crossref, Zenodo, GitHub; keep every
+    test offline (tests of those sources patch `repo_detect.fetch`)."""
+    from app import repo_detect
+
+    async def nothing(url, params=None, headers=None):
+        return None
+
+    async def no_wait(seconds):
+        return None
+
+    monkeypatch.setattr(repo_detect, "fetch", nothing)
+    monkeypatch.setattr(repo_detect, "_sleep", no_wait)
+
+
 @pytest.fixture
 def dirs(tmp_path: Path) -> tuple[Path, Path]:
     data = tmp_path / "data"

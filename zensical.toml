@@ -20,6 +20,7 @@ nav = [
     { "Home feed" = "guide/home-feed.md" },
     { "Library" = "guide/library.md" },
     { "Paper page" = "guide/papers.md" },
+    { "GitHub stars" = "guide/github-stars.md" },
     { "Projects and reading lists" = "guide/projects.md" },
     { "Search and add papers" = "guide/search-and-add.md" },
     { "Authors, graph and tags" = "guide/authors-graph-tags.md" },

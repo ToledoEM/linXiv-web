@@ -8,8 +8,6 @@ import {
   useState,
   type CSSProperties,
   type FormEvent,
-  type KeyboardEvent as ReactKeyboardEvent,
-  type PointerEvent as ReactPointerEvent,
 } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { api, pdfUrl } from '../api'
@@ -22,6 +20,8 @@ import Highlights from '../Highlights'
 import MetadataEditor from '../MetadataEditor'
 import { BIB_FIELDS } from '../metadataFields'
 import Notes from '../Notes'
+import RepoLinks from '../RepoLinks'
+import { hostLabel } from '../repoLabels'
 import TagModePicker, { type TagRunOptions } from '../TagModePicker'
 import TagSuggestions from '../TagSuggestions'
 import { toggled } from '../projects'
@@ -29,36 +29,11 @@ import CopyToMine from '../CopyToMine'
 import { useLibrary } from '../library'
 import { AddToProjectBar, UndoDeleteButton } from '../projectParts'
 import { MathText } from '../tex'
+import { loadSplit, SPLIT_MAX, SPLIT_MIN, usePaneSplit } from '../paperSplit'
 
 // pdf.js is large: load the reader only when a PDF is opened.
 const PdfReader = lazy(() => import('../PdfReader'))
 
-// Width of the PDF pane (left of the details rail), per browser.
-const SPLIT_KEY = 'lxw.paperPdfSplit'
-const SPLIT_DEFAULT = 68
-const SPLIT_MIN = 25
-const SPLIT_MAX = 75
-const SPLIT_STEP = 2
-
-const clampSplit = (pct: number) => Math.min(SPLIT_MAX, Math.max(SPLIT_MIN, Math.round(pct)))
-
-function loadSplit(): number {
-  try {
-    const raw = localStorage.getItem(SPLIT_KEY)
-    const n = raw ? Number.parseFloat(raw) : NaN
-    return Number.isFinite(n) ? clampSplit(n) : SPLIT_DEFAULT
-  } catch {
-    return SPLIT_DEFAULT
-  }
-}
-
-function saveSplit(value: string): void {
-  try {
-    localStorage.setItem(SPLIT_KEY, String(Number.parseFloat(value)))
-  } catch {
-    // storage unavailable: keep the dragged width for this page view only
-  }
-}
 
 type Tab = 'details' | 'notes' | 'annotations'
 
@@ -101,49 +76,7 @@ export default function PaperDetail() {
 
   const [initialSplit] = useState(loadSplit)
 
-  // Split width is written straight to the CSS variable while dragging: putting it in
-  // React state would re-render (and re-measure the reader) on every pointer move.
-  const startDrag = useCallback((e: ReactPointerEvent<HTMLDivElement>) => {
-    const section = e.currentTarget.parentElement
-    if (!section) return
-    e.preventDefault()
-    const handle = e.currentTarget
-    const move = (ev: PointerEvent) => {
-      const box = section.getBoundingClientRect()
-      const left = clampSplit(((ev.clientX - box.left) / box.width) * 100)
-      section.style.setProperty('--paper-split', `${left}%`)
-      handle.setAttribute('aria-valuenow', String(left))
-    }
-    const up = () => {
-      window.removeEventListener('pointermove', move)
-      window.removeEventListener('pointerup', up)
-      saveSplit(section.style.getPropertyValue('--paper-split'))
-    }
-    window.addEventListener('pointermove', move)
-    window.addEventListener('pointerup', up)
-  }, [])
-
-  const keyDrag = useCallback((e: ReactKeyboardEvent<HTMLDivElement>) => {
-    const section = e.currentTarget.parentElement
-    if (!section) return
-    const cur = Number.parseFloat(section.style.getPropertyValue('--paper-split')) || SPLIT_DEFAULT
-    const next =
-      e.key === 'ArrowLeft'
-        ? cur - SPLIT_STEP
-        : e.key === 'ArrowRight'
-          ? cur + SPLIT_STEP
-          : e.key === 'Home'
-            ? SPLIT_MIN
-            : e.key === 'End'
-              ? SPLIT_MAX
-              : null
-    if (next === null) return
-    e.preventDefault()
-    const value = `${clampSplit(next)}%`
-    section.style.setProperty('--paper-split', value)
-    e.currentTarget.setAttribute('aria-valuenow', String(clampSplit(next)))
-    saveSplit(value)
-  }, [])
+  const { startDrag, keyDrag } = usePaneSplit()
 
   const loadAnnotations = useCallback(
     () =>
@@ -524,7 +457,7 @@ export default function PaperDetail() {
                   </p>
                 </>
               )}
-              {(validDoi(paper.doi) || paperJournal(paper) || paper.comment || paper.url) && (
+              {(validDoi(paper.doi) || paperJournal(paper) || paper.comment || paper.url || paper.repos?.length) && (
                 <dl className="meta">
                   {validDoi(paper.doi) && (
                     <>
@@ -554,8 +487,28 @@ export default function PaperDetail() {
                       </dd>
                     </>
                   )}
+                  {(['code', 'data'] as const).map((kind) => {
+                    const rows = (paper.repos ?? []).filter((r) => r.kind === kind)
+                    if (!rows.length) return null
+                    return (
+                      <Fragment key={kind}>
+                        <dt>{kind === 'code' ? 'Code' : 'Data'}</dt>
+                        <dd>
+                          {rows.map((r) => (
+                            <span key={r.id} className="block">
+                              <a href={r.url} target="_blank" rel="noreferrer noopener">
+                                {r.url.replace(/^https?:\/\//, '')}
+                              </a>{' '}
+                              <span className="muted small">{hostLabel(r.host)}</span>
+                            </span>
+                          ))}
+                        </dd>
+                      </Fragment>
+                    )
+                  })}
                 </dl>
               )}
+              {!ro && <RepoLinks key={sid} sourceId={sid} onChanged={() => void load()} />}
               <BibDetails paper={paper} />
             </>
           )}

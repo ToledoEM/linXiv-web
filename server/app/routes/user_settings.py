@@ -66,6 +66,15 @@ DEFAULTS: dict[str, object] = {
     # linXiv MCP over HTTP (web-only keys): off until the user opts in.
     "mcp_enabled": False,
     "mcp_profile": "read",
+    # Repository search sources switched off (web-only key, app/repo_detect.py):
+    # comma list, "" = all on.
+    "web_repo_disabled": "",
+    # GitHub stars section (web-only keys, app/gh_stars.py): off until switched
+    # on; the GitHub user name whose public stars are imported when not signed in.
+    "web_repos_enabled": False,
+    "web_github_username": "",
+    # GitHub OAuth app client id (server-wide; the secret is in SECRET_KEYS).
+    "GITHUB_OAUTH_CLIENT_ID": "",
 }
 # Same values as SettingsPatch.web_lookup_source.
 LOOKUP_SOURCES = ("auto", "crossref", "arxiv", "openalex", "pubmed", "biorxiv")
@@ -73,6 +82,9 @@ LOOKUP_SOURCES = ("auto", "crossref", "arxiv", "openalex", "pubmed", "biorxiv")
 TOGGLE_SOURCES = (*LOOKUP_SOURCES[1:], "ai")
 _SOURCE = "|".join(TOGGLE_SOURCES)
 DISABLED_RE = rf"^$|^({_SOURCE})(,({_SOURCE}))*$"
+REPO_SOURCES = ("pdf", "huggingface", "crossref", "datacite", "zenodo", "github")
+_REPO = "|".join(REPO_SOURCES)
+REPO_DISABLED_RE = rf"^$|^({_REPO})(,({_REPO}))*$"
 FEED_KEYS = ("home_feed_url", "web_feeds", "rss_cache_retention_days")
 # Feeds the Home page may fetch, and how long a name may be.
 MAX_FEEDS = 10
@@ -87,7 +99,13 @@ AI_KEYS = ("GEMINI_API_KEY", "OPENAI_API_KEY", "ANTHROPIC_API_KEY", "GENAI_API_K
 AI_KEY_RE = r"^$|^[\x21-\x7e]{8,256}$"
 # GitHub token (read:packages) for the release check while the GHCR package is private.
 GHCR_KEY = "GHCR_TOKEN"
-SECRET_KEYS = (NCBI_KEY, *AI_KEYS, GHCR_KEY)
+# GitHub token for repository search (higher rate limit), server-wide.
+GITHUB_KEY = "GITHUB_TOKEN"
+# The server's GitHub OAuth app ("Link GitHub account"): client id (public) and
+# secret (write-only). Server-wide, admins only; env vars of the same name win.
+OAUTH_ID_KEY = "GITHUB_OAUTH_CLIENT_ID"
+OAUTH_SECRET_KEY = "GITHUB_OAUTH_CLIENT_SECRET"  # noqa: S105 - setting name
+SECRET_KEYS = (NCBI_KEY, *AI_KEYS, GHCR_KEY, GITHUB_KEY, OAUTH_SECRET_KEY)
 # Free-text values the CLI would otherwise JSON-parse ("123" -> int).
 QUOTED_KEYS = (
     *SECRET_KEYS,
@@ -101,10 +119,22 @@ QUOTED_KEYS = (
     "web_update_check",
     "web_feeds",
     "web_tag_mode",
+    "web_repo_disabled",
+    "web_github_username",
+    OAUTH_ID_KEY,
 )
 # Server-wide keys: kept in the root library only, changed by admins only (in
 # multi-user mode each library holds its own copy of everything else).
-SERVER_KEYS = ("web_log_level", "web_update_check", GHCR_KEY, "mcp_enabled", "mcp_profile")
+SERVER_KEYS = (
+    "web_log_level",
+    "web_update_check",
+    GHCR_KEY,
+    GITHUB_KEY,
+    OAUTH_ID_KEY,
+    OAUTH_SECRET_KEY,
+    "mcp_enabled",
+    "mcp_profile",
+)
 MODEL_RE = r"^[A-Za-z0-9._:/@+-]{0,128}$"
 BASE_URL = r"^$|^[Hh][Tt][Tt][Pp][Ss]?://[^\s/?#]+[^\s?#]*$"
 EMAIL = r"^$|^[^@\s]+@[^@\s]+\.[^@\s]+$"
@@ -147,6 +177,14 @@ class SettingsPatch(BaseModel):
     web_tag_max_new: int | None = Field(None, ge=-1, le=6)
     web_tag_freq_weight: int | None = Field(None, ge=0, le=30)
     web_tag_use_pdf: bool | None = None
+    GITHUB_TOKEN: str | None = Field(None, pattern=AI_KEY_RE)
+    web_repo_disabled: str | None = Field(None, max_length=128, pattern=REPO_DISABLED_RE)
+    web_repos_enabled: bool | None = None
+    GITHUB_OAUTH_CLIENT_ID: str | None = Field(None, max_length=64, pattern=r"^$|^[A-Za-z0-9._-]+$")
+    GITHUB_OAUTH_CLIENT_SECRET: str | None = Field(None, pattern=AI_KEY_RE)
+    web_github_username: str | None = Field(
+        None, max_length=39, pattern=r"^$|^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$"
+    )
 
 
 async def _root_settings(request: Request) -> dict:
@@ -162,7 +200,14 @@ async def _current(request: Request) -> dict:
         root = await _root_settings(request)
         raw = {**raw, **{k: root[k] for k in SERVER_KEYS if k in root}}
     values = {k: raw.get(k, d) for k, d in DEFAULTS.items()}
-    for k in (*MAILTO_KEYS, "home_feed_url", "genai_model", "genai_base_url"):
+    for k in (
+        *MAILTO_KEYS,
+        "home_feed_url",
+        "genai_model",
+        "genai_base_url",
+        "web_github_username",
+        OAUTH_ID_KEY,
+    ):
         values[k] = values[k] or ""
     # Not saved yet: show the level in use (LINXIV_WEB_LOG_LEVEL or "info").
     if values["web_log_level"] not in logs.LEVELS:
@@ -184,12 +229,16 @@ async def _current(request: Request) -> dict:
         "ncbi_api_key": _status(raw, NCBI_KEY),
         "ai_keys": {k: _status(raw, k) for k in AI_KEYS},
         "ghcr_token": _status(raw, GHCR_KEY),
+        "github_token": _status(raw, GITHUB_KEY),
+        "github_oauth_secret": _status(raw, OAUTH_SECRET_KEY),
     }
     if not admin:
         for k in SERVER_KEYS:
             out["settings"].pop(k, None)
         out["env_overrides"] = [k for k in env_overrides if k not in SERVER_KEYS]
         del out["ghcr_token"]
+        del out["github_token"]
+        del out["github_oauth_secret"]
     return out
 
 
@@ -337,6 +386,9 @@ async def update_settings(request: Request, body: SettingsPatch):
         await _check_lookup(request, patch)
     if "web_feeds" in patch:
         _check_feeds(patch)
+    if "web_repo_disabled" in patch:
+        off = set(patch["web_repo_disabled"].split(",")) - {""}
+        patch["web_repo_disabled"] = ",".join(s for s in REPO_SOURCES if s in off)
     root_cli = request.app.state.cli
     timeout = request.app.state.settings.timeout_short
     for key, value in patch.items():
@@ -359,6 +411,10 @@ async def update_settings(request: Request, body: SettingsPatch):
     if "full_text_worker_enabled" in patch:
         # Start or stop the background indexer now, not at its next poll.
         library(request).worker.wake()
+    if OAUTH_ID_KEY in patch or OAUTH_SECRET_KEY in patch:
+        from .. import github_oauth
+
+        await github_oauth.load_config(request.app)
     if "web_update_check" in patch or GHCR_KEY in patch:
         request.app.state.update_checker.wake()
     return await _current(request)
