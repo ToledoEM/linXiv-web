@@ -20,6 +20,7 @@ import Highlights from '../Highlights'
 import MetadataEditor from '../MetadataEditor'
 import { BIB_FIELDS } from '../metadataFields'
 import Notes from '../Notes'
+import ReplacePdf from '../ReplacePdf'
 import RepoLinks from '../RepoLinks'
 import { hostLabel } from '../repoLabels'
 import TagModePicker, { type TagRunOptions } from '../TagModePicker'
@@ -62,6 +63,10 @@ export default function PaperDetail() {
   // Paper whose PDF answered the preflight check; the reader mounts only then.
   const [pdfOkFor, setPdfOkFor] = useState<string | null>(null)
   const [pdfRetry, setPdfRetry] = useState(0)
+  // Paper whose PDF file is gone from disk (a damaged file can still be replaced).
+  const [pdfMissingFor, setPdfMissingFor] = useState<string | null>(null)
+  // Bumped when the PDF is replaced: same URL, new file, so the reader remounts.
+  const [pdfRev, setPdfRev] = useState(0)
   const [editingMeta, setEditingMeta] = useState(false)
   const [sourceNote, setSourceNote] = useState('')
   const [annotations, setAnnotations] = useState<Annotation[]>([])
@@ -129,6 +134,7 @@ export default function PaperDetail() {
     const ctl = new AbortController()
     fetch(pdfUrl(checkSid), { headers: { Range: 'bytes=0-0' }, credentials: 'same-origin', signal: ctl.signal })
       .then((res) => {
+        setPdfMissingFor(res.status === 404 ? checkSid : null)
         if (res.status === 404) setPdfFailedFor(checkSid)
         else setPdfOkFor(checkSid)
         void res.body?.cancel()
@@ -183,9 +189,17 @@ export default function PaperDetail() {
   const downloadPdf = () =>
     act('pdf', async () => {
       await api.downloadPdf(id, customUrl.trim() || undefined)
+      setPdfMissingFor(null)
       setPdfFailedFor(null)
       setPdfOkFor(null)
     })
+
+  const pdfReplaced = async () => {
+    setPdfFailedFor(null)
+    setPdfOkFor(null)
+    setPdfRev((n) => n + 1)
+    await load()
+  }
 
   const downloadForm = ro ? null : (
     <div className="actions">
@@ -232,7 +246,7 @@ export default function PaperDetail() {
         ) : paper.has_pdf && showPdf && !pdfFailed ? (
           <Suspense fallback={<p className="muted center pdf-status">Loading viewer…</p>}>
             <PdfReader
-              key={sid}
+              key={`${sid}:${pdfRev}`}
               file={pdfUrl(sid)}
               errorUrl={pdfUrl(sid)}
               sourceId={sid}
@@ -457,7 +471,7 @@ export default function PaperDetail() {
                   </p>
                 </>
               )}
-              {(validDoi(paper.doi) || paperJournal(paper) || paper.comment || paper.url || paper.repos?.length) && (
+              {(validDoi(paper.doi) || paperJournal(paper) || paper.comment || paper.url || !!paper.repos?.length) && (
                 <dl className="meta">
                   {validDoi(paper.doi) && (
                     <>
@@ -555,6 +569,15 @@ export default function PaperDetail() {
                 <a href={pdfUrl(sid)} target="_blank" rel="noreferrer">
                   Open in new tab
                 </a>
+                {!ro && pdfMissingFor !== sid && (
+                  <ReplacePdf
+                    key={sid}
+                    paper={paper}
+                    highlights={annotations.length}
+                    disabled={!!busy}
+                    onReplaced={pdfReplaced}
+                  />
+                )}
                 {!ro && (
                   <UndoDeleteButton label="Delete PDF" busy={!!busy} onConfirm={() => act('pdf', () => api.deletePdf(id))} />
                 )}

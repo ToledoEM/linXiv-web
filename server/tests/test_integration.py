@@ -514,6 +514,28 @@ def test_real_cli_pdf_folder_layout(settings):
         assert not any(settings.pdf_dir.rglob("*.pdf"))
 
 
+def test_real_cli_replace_pdf(settings):
+    with TestClient(create_app(replace(settings, linxiv_bin=BIN))) as c:
+        old, new = _tiny_pdf("First File"), _tiny_pdf("A Better Scan")
+        sid = c.post("/api/pdfs/import", files={"file": ("a.pdf", old)}).json()["source_id"]
+        assert c.post(f"/api/papers/{sid}/tags", json={"tags": ["kept"]}).status_code == 200
+        note = {"source_id": sid, "title": "n", "content": "kept"}
+        assert c.post("/api/notes", json=note).status_code == 200
+        before = c.get(f"/api/papers/{sid}").json()
+
+        r = c.put(f"/api/papers/{sid}/pdf", files={"file": ("b.pdf", new)})
+        assert r.status_code == 200, r.text
+        assert c.get(f"/api/papers/{sid}/pdf").content == new
+        assert c.get(f"/api/papers/{sid}").json() == before  # same path, title, tags
+        assert [n["content"] for n in c.get("/api/notes", params={"paper": sid}).json()] == ["kept"]
+        assert len(c.get("/api/papers").json()) == 1
+        assert c.get("/api/pdfs").json()["pdfs"][0]["size_bytes"] == len(new)
+
+        assert c.delete(f"/api/papers/{sid}/pdf").status_code == 200
+        assert not any(settings.pdf_dir.rglob("*"))
+        assert c.put(f"/api/papers/{sid}/pdf", files={"file": ("b.pdf", new)}).status_code == 404
+
+
 def test_real_cli_duplicates_scan_and_merge(settings):
     with TestClient(create_app(replace(settings, linxiv_bin=BIN))) as c:
         a = c.post("/api/pdfs/import", files={"file": ("a.pdf", _tiny_pdf("Dup A"))}).json()

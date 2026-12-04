@@ -1,6 +1,9 @@
 from __future__ import annotations
 
+import pytest
+
 from app.cli import CLIError
+from app.routes import pdfs as pdfs_routes
 from app.routes.pdfs import pdf_url_for
 
 from .conftest import fixture
@@ -244,6 +247,110 @@ def test_view_pdf_outside_storage_is_403(client, fake, tmp_path):
 def test_view_pdf_none_is_404(client, fake):
     fake.on("pdf", "path", result={"path": None})
     assert client.get("/api/papers/x/pdf").status_code == 404
+
+
+def _saved(fake, dirs, name="2020/old.pdf", body=b"%PDF-1.4 old"):
+    """A saved PDF, reported by `pdf path` the way linXiv stores it (<data>/pdfs/...)."""
+    data, pdfs = dirs
+    path = pdfs / name
+    path.parent.mkdir(exist_ok=True)
+    path.write_bytes(body)
+    path.chmod(0o640)
+    fake.on("pdf", "path", result={"path": str(data / "pdfs" / name)})
+    return path
+
+
+def _put(client, body=b"%PDF-1.7 new file"):
+    return client.put("/api/papers/doi:10.1000/a/pdf", files={"file": ("n.pdf", body)})
+
+
+def _only(path):
+    """Nothing else is left in the folder (no staged copy)."""
+    return list(path.parent.iterdir()) == [path]
+
+
+def test_replace_pdf_in_place(client, fake, dirs):
+    path = _saved(fake, dirs)
+    before = client.get("/api/papers/doi:10.1000/a/pdf")
+    etag = before.headers["etag"]
+    assert before.headers["cache-control"] == "private, no-cache"
+    same = client.get("/api/papers/doi:10.1000/a/pdf", headers={"If-None-Match": etag})
+    assert same.status_code == 304 and same.content == b"" and same.headers["etag"] == etag
+
+    r = _put(client)
+    assert r.status_code == 200, r.text
+    assert r.json() == {"source_id": "doi:10.1000/a", "size_bytes": 17}
+    assert path.read_bytes() == b"%PDF-1.7 new file"
+    assert path.stat().st_mode & 0o777 == 0o640
+    assert _only(path)
+    assert {c[0] + " " + c[1] for c in fake.calls} == {"pdf path"}  # no library change
+
+    after = client.get("/api/papers/doi:10.1000/a/pdf", headers={"If-None-Match": etag})
+    assert after.status_code == 200 and after.content == b"%PDF-1.7 new file"
+
+
+def test_replace_pdf_keeps_a_linked_file_linked(client, fake, dirs):
+    _, pdfs = dirs
+    path = _saved(fake, dirs)
+    real = pdfs / "real.pdf"
+    path.rename(real)
+    path.symlink_to(real)
+    assert _put(client).status_code == 200
+    assert path.is_symlink() and real.read_bytes() == b"%PDF-1.7 new file"
+
+
+def test_replace_pdf_refuses_bad_files(client, fake, dirs):
+    path = _saved(fake, dirs)
+    assert _put(client, b"hello").status_code == 400
+    assert _put(client, b"").status_code == 400
+    assert _put(client, b"%PDF-" + b"0" * (2 * 1024 * 1024)).status_code == 413
+    assert path.read_bytes() == b"%PDF-1.4 old" and _only(path)
+
+
+def test_replace_pdf_needs_a_saved_file(client, fake, dirs, tmp_path):
+    fake.on("pdf", "path", result={"path": None})
+    assert _put(client).status_code == 404
+    _saved(fake, dirs).unlink()
+    assert _put(client).status_code == 404
+    outside = tmp_path / "secret.pdf"
+    outside.write_bytes(b"%PDF-")
+    fake.on("pdf", "path", result={"path": str(outside)})
+    assert _put(client).status_code == 403
+    assert outside.read_bytes() == b"%PDF-"
+
+
+def test_replace_pdf_waits_for_the_folder_job(client, fake, dirs, monkeypatch):
+    path = _saved(fake, dirs)
+    jobs = client.app.state.jobs
+    monkeypatch.setattr(jobs, "running", lambda kind, lib=None: kind == "pdf-layout")
+    assert _put(client).status_code == 409
+    assert path.read_bytes() == b"%PDF-1.4 old"
+
+
+def test_replace_pdf_moved_meanwhile(client, fake, dirs, monkeypatch):
+    path = _saved(fake, dirs)
+    stage = pdfs_routes._stage
+
+    def moved(upload, target):
+        staged = stage(upload, target)
+        target.unlink()
+        return staged
+
+    monkeypatch.setattr(pdfs_routes, "_stage", moved)
+    assert _put(client).status_code == 409
+    assert list(path.parent.iterdir()) == []
+
+
+def test_replace_pdf_failed_copy_keeps_the_old_file(client, fake, dirs, monkeypatch):
+    path = _saved(fake, dirs)
+
+    def full(*args):
+        raise OSError("No space left on device")
+
+    monkeypatch.setattr(pdfs_routes.shutil, "copyfileobj", full)
+    with pytest.raises(OSError, match="No space"):
+        _put(client)
+    assert path.read_bytes() == b"%PDF-1.4 old" and _only(path)
 
 
 def test_download_derives_arxiv_url(client, fake):

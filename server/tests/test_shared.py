@@ -20,6 +20,8 @@ def test_user_reads_but_cannot_write_shared(admin, alice, libs):  # noqa: F811
     r = alice.delete("/api/papers/x", headers=h)
     assert r.status_code == 403 and "read-only" in r.json()["detail"]
     assert alice.post("/api/projects", json={"name": "p"}, headers=h).status_code == 403
+    r = alice.put("/api/papers/x/pdf", files={"file": ("n.pdf", b"%PDF-1.4")}, headers=h)
+    assert r.status_code == 403 and "read-only" in r.json()["detail"]
     assert ["paper", "delete", "--", "x"] not in libs.fakes["shared"].calls
     # Own library: writes as usual.
     key = alice.user["library"]
