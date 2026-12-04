@@ -331,6 +331,12 @@ export const api = {
   downloadPdf: (id: string, url?: string) =>
     request('POST', `/api/papers/${idPath(id)}/pdf`, url ? { url } : {}),
   deletePdf: (id: string) => request('DELETE', `/api/papers/${idPath(id)}/pdf`),
+  /** Overwrites the saved PDF with this file; the old one is not kept. */
+  replacePdf: (id: string, file: File) => {
+    const form = new FormData()
+    form.append('file', file)
+    return request<{ source_id: string; size_bytes: number }>('PUT', `/api/papers/${idPath(id)}/pdf`, form)
+  },
   exportBibtex: (ids: string[]) => requestBlob('/api/export/bibtex', { ids }),
   pdfs: (view?: SavedPdfView, limit?: number) =>
     request<{ pdfs: SavedPdf[]; total?: number }>('GET', `/api/pdfs${qs({ view, limit })}`),

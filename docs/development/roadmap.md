@@ -22,7 +22,6 @@ What is planned or waiting, in one place. Issues are closed once they have an an
 - **Special install docs**: one page for the full stack and one for bare metal, marked as possible but untested. They would cover requirements, cloning the repos and the Rust build.
 - **Sharing between users**: users share PDFs, notes, tags, projects and reading lists with each other, with peer-to-peer sharing options in Settings.
 - **Peer-to-peer connection test**: test the connection before peer-to-peer sharing is built.
-- **Replace PDF on the paper page**: the paper page would offer to replace the PDF and make clear the old file goes.
 - **BibTeX fields**: saving from Search or the Home feed, PDF import and upload, adding from a PDF link, and Zotero CSL records all store no BibTeX fields. Project BibTeX export uses the CLI rather than the stored fields, and there is no form to edit the fields by hand.
 - **Metadata refresh**: an AI or filename save overwrites the recorded metadata source. Refresh needs a DOI or arXiv id and ignores a stored PMID.
 - **Batch edit guard**: leaving a page during a batch edit with the browser Back button isn't blocked.

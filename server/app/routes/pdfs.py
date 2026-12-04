@@ -1,23 +1,25 @@
-"""PDF download, viewing, deletion and upload/import."""
+"""PDF download, viewing, replacement, deletion and upload/import."""
 
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import os
 import random
 import re
+import shutil
 import tempfile
 from pathlib import Path
 from typing import Literal
 
 from fastapi import APIRouter, HTTPException, Query, Request, UploadFile
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, Response
 from pydantic import BaseModel, ConfigDict, Field
 
 from ..auth import current_user
 from ..jobs import JobBusy
 from ..pdf_layout import Layout, PdfLayout, apply, storage_bytes
-from .common import ident, library, run, settings
+from .common import ident, library, run, save_upload, settings
 
 router = APIRouter(prefix="/api", tags=["pdfs"])
 
@@ -74,9 +76,68 @@ async def managed_pdf_path(request: Request, source_id: str, version: int | None
 @router.get("/papers/{source_id:path}/pdf")
 async def view_pdf(request: Request, source_id: str, version: int | None = None):
     path = await managed_pdf_path(request, source_id, version)
-    return FileResponse(
-        path, media_type="application/pdf", filename=path.name, content_disposition_type="inline"
+    response = FileResponse(
+        path,
+        media_type="application/pdf",
+        filename=path.name,
+        content_disposition_type="inline",
+        stat_result=path.stat(),  # sets the ETag now
+        # The file behind this URL can be replaced: the browser asks each time.
+        headers={"Cache-Control": "private, no-cache"},
     )
+    etag = response.headers["etag"]
+    if request.headers.get("if-none-match") == etag:
+        kept = {"ETag": etag, "Cache-Control": response.headers["cache-control"]}
+        return Response(status_code=304, headers=kept)
+    return response
+
+
+def _stage(upload: Path, target: Path) -> Path:
+    """Copy `upload` next to `target`, with its permissions, so that renaming it over
+    `target` is one step. Not named .pdf: PDF checks and the storage count skip it."""
+    fd, name = tempfile.mkstemp(prefix=".lxw-replace-", suffix=".part", dir=target.parent)
+    staged = Path(name)
+    try:
+        with os.fdopen(fd, "wb") as out, upload.open("rb") as src:
+            shutil.copyfileobj(src, out, _CHUNK)
+            out.flush()
+            os.fsync(out.fileno())
+        shutil.copymode(target, staged)
+    except BaseException:
+        staged.unlink(missing_ok=True)
+        raise
+    return staged
+
+
+@router.put("/papers/{source_id:path}/pdf")
+async def replace_pdf(request: Request, source_id: str, file: UploadFile):
+    """Put the uploaded PDF in the place of the saved one (latest version), which is
+    not kept. linXiv has no command for this; the stored path stays the same, so the
+    database needs no change."""
+    sid = ident(source_id)
+    lib = library(request)
+    if request.app.state.jobs.running(LAYOUT_KIND, lib.key):
+        raise HTTPException(
+            status_code=409, detail="PDFs are being moved into folders; try again when that is done"
+        )
+    # Resolved: when the saved path is a link, its target is replaced, not the link.
+    target = (await managed_pdf_path(request, sid)).resolve()
+    upload = await save_upload(request, file, ".pdf", b"%PDF-", "not a PDF file")
+    staged: Path | None = None
+    try:
+        staged = await asyncio.to_thread(_stage, upload, target)
+        size = staged.stat().st_size
+        async with lib.lock or contextlib.nullcontext():
+            if not target.is_file():
+                raise HTTPException(
+                    status_code=409, detail="the saved PDF was moved or deleted meanwhile"
+                )
+            os.replace(staged, target)
+    finally:
+        upload.unlink(missing_ok=True)
+        if staged is not None:
+            staged.unlink(missing_ok=True)  # already gone after a replace
+    return {"source_id": sid, "size_bytes": size}
 
 
 class DownloadBody(BaseModel):
