@@ -7,7 +7,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [Unreleased]
 
 ### Added
-- **Replace PDF…** on the paper page overwrites the saved PDF with a file from your computer. A dialog names both files and says that the old one is not kept before anything is uploaded. Metadata, tags, notes and highlights stay. API: `PUT /api/papers/{id}/pdf`.
+- **Replace PDF…** on the paper page overwrites the saved PDF with a file from your computer. A dialogue names both files and says that the old one is not kept before anything is uploaded. Metadata, tags, notes and highlights stay. API: `PUT /api/papers/{id}/pdf`.
 
 ### Changed
 - The browser checks with the server each time it opens a paper's PDF, so a replaced file shows at once. An unchanged PDF is not downloaded again.
