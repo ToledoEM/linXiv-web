@@ -2,11 +2,11 @@
 
 Each paper has its own page with metadata, abstract, tags, projects, notes, highlights and the PDF.
 
-![Paper page with the PDF open on the right](../assets/screenshots/paper.png)
+![Paper page with the PDF on the left and the details on the right](../assets/screenshots/paper.png)
 
 ## Metadata
 
-The top block shows id, version, publication date, categories, journal and link. **Edit metadata** opens an editor that can look the paper up in Crossref, arXiv, OpenAlex, PubMed or bioRxiv/medRxiv and show the result next to the stored values. Pick the fields to take, then save. The default lookup source and which sources are on are set in **Settings → Library → Metadata lookup**.
+The top of the details pane shows id, title, authors, publication date, categories, version and tags. DOI, journal, comment and link are under the abstract. **Edit metadata** opens an editor that can look the paper up in Crossref, arXiv, OpenAlex, PubMed or bioRxiv/medRxiv and show the result next to the stored values. Pick the fields to take, then save. The default lookup source and which sources are on are set in **Settings → Library → Metadata lookup**.
 
 The diff also lists the BibTeX fields the source holds that linXiv has no column for, marked *(BibTeX)*: entry type, volume, issue, pages, month, publisher, ISSN and so on. Ticked ones are saved with the record, and the BibTeX export of a Library selection writes them. **BibTeX details** under the abstract shows the stored ones and the **Metadata source**: where the record you saved last came from (Crossref, PubMed, bioRxiv, arXiv, OpenAlex, a BibTeX import, the PDF file name or AI cleanup), or "not recorded". Papers saved before this feature, or edited by hand only, show no fields and no source until a looked-up record is saved. The maintenance operation [Refresh metadata](../server-admin/maintenance.md) asks the recorded source again.
 
@@ -28,13 +28,25 @@ A Zenodo link points at the record's latest version; a paper often cites an olde
 
 Nothing found is linked until you choose. Each result is listed under **Links to review** with the source and the text it was found in. **Confirm** links it; **Reject** hides it from later searches, and **Undo** next to it takes the rejection back. Older rejected links sit under **Rejected (N)**, each with **Restore**. **Settings → Library → Repository links** picks the sources and can reset every rejected link at once.
 
+![Links to review after a repository search, each with Confirm and Reject](../assets/screenshots/find-repositories.png)
+
 Library and project selections have the same **Find repositories** action, and the [Find repositories](../server-admin/maintenance.md) maintenance operation searches papers on a schedule.
 
 ## PDF reader
 
-**View PDF** opens the PDF to the right of the page. Drag the bar between the two panes to resize them; the width is remembered in your browser. Scrolling inside the PDF stays inside the PDF. On narrow screens the panes stack.
+**View PDF** opens the PDF to the left of the details. Drag the bar between the two panes to resize them; the width is remembered in your browser. Scrolling inside the PDF stays inside the PDF. On narrow screens the panes stack.
 
-The reader has page navigation and find (<kbd>Ctrl</kbd>/<kbd>Cmd</kbd>+<kbd>F</kbd> or <kbd>/</kbd>). Select text to create a highlight. **Open in new tab** opens the file in the browser's own viewer. Delete PDF waits 5 seconds with an Undo button before it deletes.
+The reader has page navigation and find (<kbd>Ctrl</kbd>/<kbd>Cmd</kbd>+<kbd>F</kbd> or <kbd>/</kbd>). Select text to create a highlight. **Open in new tab** opens the file in the browser's own viewer. **Delete PDF** asks first: it turns into **Undo** and a second **Delete PDF** button, and the file is deleted only when you press that one.
+
+### Replace the PDF
+
+**Replace PDF…** in the PDF section puts a file from your computer in the place of the saved one. Choose the file, check the two file names linXiv-web shows you, then confirm. The old PDF is overwritten and you can't get it back, so download it first if you may need it.
+
+![PDF section with the Replace PDF and Delete PDF buttons](../assets/screenshots/replace-pdf.png)
+
+The paper keeps its metadata, tags and notes, and the new PDF takes over the old file's name on the server. Highlights stay too, but they are tied to positions on the page and may not line up with the new file. If you had indexed the text of a paper that is not from arXiv, linXiv-web indexes the new PDF's text as well.
+
+The button only shows for a paper that already has a PDF.
 
 ## Tags, projects and notes
 
@@ -48,7 +60,7 @@ For arXiv papers, **Fetch TeX source** downloads the LaTeX source and indexes it
 
 ## Papers in the shared library
 
-In multi-user mode, a paper opened from the shared library shows its metadata, abstract, tags and PDF, plus a **Copy to my library** button. Accounts that are not admins don't get the editing controls there: edit metadata, tags, projects, AI summary, PDF download or delete, full text and delete. See [Server Admin](../server-admin/index.md#the-shared-library).
+In multi-user mode, a paper opened from the shared library shows its metadata, abstract, tags and PDF, plus a **Copy to my library** button. Accounts that are not admins don't get the editing controls there: edit metadata, tags, projects, AI summary, PDF download, replace or delete, full text and delete. See [Server Admin](../server-admin/index.md#the-shared-library).
 
 ## Versions
 

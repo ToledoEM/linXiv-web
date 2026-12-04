@@ -6,6 +6,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+- **Replace PDF…** on the paper page overwrites the saved PDF with a file from your computer. A dialog names both files and says that the old one is not kept before anything is uploaded. Metadata, tags, notes and highlights stay. API: `PUT /api/papers/{id}/pdf`.
+
+### Changed
+- The browser checks with the server each time it opens a paper's PDF, so a replaced file shows at once. An unchanged PDF is not downloaded again.
+
+### Fixed
+- The paper page no longer shows a stray "0" above **Find repositories** for papers without a DOI, journal, comment, link or repository.
+- Docs: the paper page guide describes how **Delete PDF** asks for confirmation; it still mentioned a 5 second wait.
+
 ## [0.2.0] - 2026-11-28
 
 ### Added
