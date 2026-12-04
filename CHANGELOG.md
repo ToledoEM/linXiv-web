@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 - **Replace PDF…** on the paper page overwrites the saved PDF with a file from your computer. A dialogue names both files and says that the old one is not kept before anything is uploaded. Metadata, tags, notes and highlights stay. API: `PUT /api/papers/{id}/pdf`.
+- The documentation site loads the Cloudflare Web Analytics beacon on each page, alongside GoatCounter. The app itself does not load it.
 
 ### Changed
 - The browser checks with the server each time it opens a paper's PDF, so a replaced file shows at once. An unchanged PDF is not downloaded again.
@@ -15,6 +16,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Fixed
 - The paper page no longer shows a stray "0" above **Find repositories** for papers without a DOI, journal, comment, link or repository.
 - Docs: the paper page guide describes how **Delete PDF** asks for confirmation; it still mentioned a 5 second wait.
+
+### Security
+- Updated `minimatch` to 11.0.10 (GHSA-cf2h-pxjq-68xw, GHSA-c859-jr93-m5j4, GHSA-hqmv-qgp3-jx75) and `cross-spawn` to 7.1.2 (GHSA-ghv9-86vm-4v8m, GHSA-m6qr-m48x-3xhh). Only the web development tools use them; they are not in the image.
 
 ## [0.2.0] - 2026-11-28
 
