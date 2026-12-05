@@ -74,7 +74,7 @@ COPY server/ ./
 RUN uv run ruff check . && uv run ruff format --check . && uv run pytest -rs
 
 # --- Stage 2: build the React SPA ---
-FROM node:26-slim@sha256:abe7e5a82b61a8ef67b315b85497c9e65173387ccf2f4a029248184b8e020be5 AS web-build
+FROM node:26-slim@sha256:0266f6c9d930c7e62881a56f737231ea23fc02b0e96703da0784a09032f71389 AS web-build
 WORKDIR /app/web
 COPY web/package.json web/package-lock.json ./
 RUN npm ci
