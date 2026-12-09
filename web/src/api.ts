@@ -249,6 +249,8 @@ export function saveBlob(blob: Blob, filename: string) {
   setTimeout(() => URL.revokeObjectURL(url), 1000)
 }
 
+const settingsInFlight = new Map<string, Promise<SettingsResponse>>()
+
 export const api = {
   me: () => request<Me>('GET', '/api/me'),
   changePassword: (current: string, next: string) =>
@@ -570,7 +572,16 @@ export const api = {
   stats: () => request<Stats>('GET', '/api/stats'),
   storage: () => request<{ storage_mb: number; pdf_dir: string }>('GET', '/api/pdfs/storage'),
 
-  settings: () => request<SettingsResponse>('GET', '/api/settings'),
+  /** Callers asking at the same time (App, AI and stars switches on page load) share one request. */
+  settings: () => {
+    const key = JSON.stringify(libraryHeaders('/api/settings'))
+    let pending = settingsInFlight.get(key)
+    if (!pending) {
+      pending = request<SettingsResponse>('GET', '/api/settings').finally(() => settingsInFlight.delete(key))
+      settingsInFlight.set(key, pending)
+    }
+    return pending
+  },
   logs: (window: LogWindow, limit = 1000) => request<LogsResponse>('GET', `/api/logs${qs({ window, limit })}`),
   clearLogs: () => request<{ ok: boolean }>('DELETE', '/api/logs'),
   activity: (limit = 200) => request<{ events: ActivityEvent[] }>('GET', `/api/activity${qs({ limit })}`),

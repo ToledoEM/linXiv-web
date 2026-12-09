@@ -76,3 +76,30 @@ def test_calls_are_serialized(tmp_path):
     asyncio.run(many())
     assert time.monotonic() - t0 >= 0.8
     assert log.read_text().split() == ["s", "e"] * 4
+
+
+def test_settings_get_cached_until_file_changes(tmp_path):
+    count = tmp_path / "count"
+    body = f'echo x >> {count}\nprintf \'{{"n": %s}}\' "$(wc -l < {count} | tr -d " ")"\n'
+    cli = LinxivCLI(make_bin(tmp_path, body), env={"LINXIV_DATA_DIR": str(tmp_path)})
+    settings = tmp_path / "user_settings.json"
+    settings.write_text("{}")
+
+    async def go():
+        first = await cli(["settings", "get"], 5)
+        first["n"] = 99  # callers get their own copy
+        assert await cli(["settings", "get"], 5) == {"n": 1}
+        settings.write_text('{"a": 1}')
+        assert await cli(["settings", "get"], 5) == {"n": 2}
+        await cli(["settings", "update"], 5)
+        assert await cli(["settings", "get"], 5) == {"n": 4}
+
+    asyncio.run(go())
+
+
+def test_settings_get_not_cached_without_data_dir(tmp_path):
+    count = tmp_path / "count"
+    body = f'echo x >> {count}\nprintf \'{{"n": %s}}\' "$(wc -l < {count} | tr -d " ")"\n'
+    cli = LinxivCLI(make_bin(tmp_path, body))
+    assert asyncio.run(cli(["settings", "get"], 5)) == {"n": 1}
+    assert asyncio.run(cli(["settings", "get"], 5)) == {"n": 2}

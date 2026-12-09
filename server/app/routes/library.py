@@ -2,8 +2,12 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 import re
+import sqlite3
+import zlib
+from pathlib import Path
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, HTTPException, Query, Request, Response
@@ -69,9 +73,8 @@ def _matches(paper: dict, terms: list[str]) -> bool:
     return all(any(t in f for f in text) for t in terms)
 
 
-def _db_stamp(request: Request) -> tuple:
+def _file_stamp(db: Path) -> tuple:
     """Changes whenever papers.db is written, by the CLI, linxiv-mcp or this server."""
-    db = library(request).data_dir / "papers.db"
     stamp = []
     for f in (db, db.with_name(db.name + "-wal")):
         try:
@@ -82,20 +85,75 @@ def _db_stamp(request: Request) -> tuple:
     return tuple(stamp)
 
 
+# Every column `linxiv list` returns (FULL_TEXT is not listed), across all
+# versions and root statuses, so an edit, delete, restore or new version changes it.
+_CONTENT_SQL = """
+SELECT count(*), coalesce(sum(row_crc(
+    p.PAPER_ID, p.SOURCE_ID, p.SOURCE_FK, p.VERSION, p.TITLE, p.CATEGORY, p.HAS_PDF,
+    p.CREATED_AT, p.UPDATED_AT, r.STATUS, m.URL, m.PUBLISHED, m.UPDATED, m.CATEGORIES,
+    m.DOI, m.JOURNAL_REF, m.COMMENT, m.SUMMARY, m.AUTHORS, m.TAGS, m.PROVIDER,
+    m.PDF_PATH, m.DOWNLOADED_SOURCE)), 0)
+FROM PAPER p
+JOIN PAPER_META m USING (PAPER_ID)
+JOIN PAPER_ROOTS r ON r.SOURCE_FK = p.SOURCE_FK
+"""
+
+
+def _row_crc(*cols) -> int:
+    return zlib.crc32(repr(cols).encode())
+
+
+def _content_stamp(db: Path) -> tuple | None:
+    """Checksum of the rows behind `linxiv list`, or None when papers.db can't be
+    read that way. Every `linxiv` run rewrites the views in papers.db, which moves
+    its mtime without changing any paper, so the file stamp alone is too eager."""
+    try:
+        conn = sqlite3.connect(f"file:{db}?mode=ro", uri=True, timeout=5)
+    except sqlite3.Error:
+        return None
+    try:
+        conn.create_function("row_crc", -1, _row_crc, deterministic=True)
+        return tuple(conn.execute(_CONTENT_SQL).fetchone())
+    except sqlite3.Error:
+        return None
+    finally:
+        conn.close()
+
+
+async def _db_stamp(request: Request) -> tuple:
+    """Same value while the listed papers are unchanged. The content checksum
+    runs only after the file stamp moves; if it can't be read the file stamp is
+    used, so the cache errs on the side of reloading."""
+    lib = library(request)
+    db = lib.data_dir / "papers.db"
+    memo = getattr(request.app.state, "list_stamp", None)
+    if memo is None:
+        memo = request.app.state.list_stamp = {}
+    files = _file_stamp(db)
+    known = memo.get(lib.key)
+    if known and known[0] == files:
+        return known[1]
+    content = await asyncio.to_thread(_content_stamp, db)
+    stamp = ("content", content) if content is not None else ("file", files)
+    memo[lib.key] = (files, stamp)
+    return stamp
+
+
 async def _full_list(request: Request, args: list[str]):
-    """Unpaged `linxiv list`, annotated, reused until papers.db changes. Callers
-    must not mutate the returned papers."""
+    """Unpaged `linxiv list`, annotated, reused until the listed papers change.
+    Callers must not mutate the returned papers."""
     caches = getattr(request.app.state, "list_cache", None)
     if caches is None:
         caches = request.app.state.list_cache = {}
     # One cache per library, each stamped by its own papers.db.
     cache = caches.setdefault(library(request).key, {})
-    stamp = _db_stamp(request)
+    stamp = await _db_stamp(request)
     for k in [k for k, (s, _) in cache.items() if s != stamp]:
         del cache[k]
     key = tuple(args)
     if key not in cache:
-        cache[key] = (stamp, _annotate(request, await run(request, args)))
+        papers = await run(request, args)
+        cache[key] = (stamp, await asyncio.to_thread(_annotate, request, papers))
     return cache[key][1]
 
 
@@ -123,6 +181,32 @@ def _natural(value: str) -> list[tuple[int, int | str]]:
         for part in _DIGITS.split(value.casefold())
         if part
     ]
+
+
+_NO_PUBLISHED_DATE = "0001-01-01"
+_ASCII_LOWER = str.maketrans("ABCDEFGHIJKLMNOPQRSTUVWXYZ", "abcdefghijklmnopqrstuvwxyz")
+
+
+def _cli_key(p: dict, key: str, desc: bool) -> tuple:
+    """The ORDER BY of `linxiv list --sort <key>` (linXiv `PaperSort::order_by`):
+    `paper_id` breaks ties, oldest-first puts undated papers last, and title
+    compares like SQLite NOCASE (ASCII letters only)."""
+    pid = p.get("paper_id") or 0
+    if key == "added":
+        return (p.get("source_fk") or 0, pid)
+    if key == "title":
+        return (str(p.get("title") or "").translate(_ASCII_LOWER), pid)
+    published = str(p.get("published") or "")
+    if desc:
+        return (published, pid)
+    return (published <= _NO_PUBLISHED_DATE, published, pid)
+
+
+def cli_sort_papers(papers: list, key: str, dir: str | None) -> list:
+    """Sort like the CLI would, so every published/added/title order and direction
+    comes from one cached `linxiv list`. No `dir`: newest first for dates, A–Z for titles."""
+    desc = dir == "desc" if dir else key != "title"
+    return sorted(papers, key=lambda p: _cli_key(p, key, desc), reverse=desc)
 
 
 def sort_papers(papers: list, key: str, dir: str) -> list:
@@ -165,17 +249,15 @@ async def list_papers(
         )
     if tag is not None and untagged:
         raise HTTPException(status_code=400, detail="Use either tag or untagged, not both")
-    # The CLI sorts by date, added or title only and has no text filter, so the
-    # cached full list is filtered, sorted and paged here (and the total is known).
-    cli_sort = sort in CLI_SORTS
-    args = ["list", "--sort", sort if cli_sort else "published"]
-    if category:
-        args += ["--category", ident(category, "category")]
-    if dir and cli_sort:
-        args += ["--dir", dir]
-    papers = await _full_list(request, args)
+    # One cached full list serves every sort, direction and filter: it is filtered,
+    # sorted and paged here (and the total is known), so changing the order never
+    # waits for another `linxiv list`.
+    papers = await _full_list(request, ["list", "--sort", "published"])
     if not isinstance(papers, list):
         return papers
+    if category:
+        category = ident(category, "category")
+        papers = [p for p in papers if p.get("category") == category]
     terms = _terms(ident(q, "query")) if q else None
     deep: set[str] = set()
     if terms and len(q.strip()) >= DEEP_SEARCH_MIN:
@@ -210,8 +292,10 @@ async def list_papers(
             hits.append(p)
         elif p.get("source_id") in deep:
             hits.append({**p, "deep_match": True})
-    if not cli_sort:
+    if sort not in CLI_SORTS:
         hits = sort_papers(hits, sort, dir or "asc")
+    elif sort != "published" or dir == "asc":
+        hits = cli_sort_papers(hits, sort, dir)
     response.headers["X-Total-Count"] = str(len(hits))
     return hits[offset : offset + limit]
 
