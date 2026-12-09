@@ -14,6 +14,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - The browser checks with the server each time it opens a paper's PDF, so a replaced file shows at once. An unchanged PDF is not downloaded again.
 - The Library opens and re-sorts faster. The server keeps the paper list until a paper in it changes and sorts it for every column and direction, so changing the order no longer waits for linXiv. The server also reuses settings until they change, and the browser asks for them once per page load instead of three times. With about 6,700 papers, a sort change took about 0.8 s before and under 20 ms now.
 - Server log lines for linXiv calls show how long each call waited for the previous one (`waited N ms`).
+- Docs: the README is shorter. It keeps the overview and the install from the published image, and links to the documentation site for everything else.
 
 ### Fixed
 - The paper page no longer shows a stray "0" above **Find repositories** for papers without a DOI, journal, comment, link or repository.
