@@ -8,10 +8,12 @@ a `--` so a value like `--help` or `-x` can never be read as a flag.
 from __future__ import annotations
 
 import asyncio
+import copy
 import json
 import logging
 import os
 import time
+from pathlib import Path
 from typing import Any, Protocol
 
 from .logs import redact
@@ -61,12 +63,35 @@ class LinxivCLI:
         self.binary = binary
         self.env = env
         self._lock = asyncio.Lock()
+        data_dir = (env or {}).get("LINXIV_DATA_DIR")
+        self._settings_file = Path(data_dir) / "user_settings.json" if data_dir else None
+        self._settings: tuple[tuple | None, Any] | None = None
+
+    def _settings_stamp(self) -> tuple | None:
+        try:
+            st = self._settings_file.stat()  # type: ignore[union-attr]
+        except OSError:
+            return None
+        return (st.st_mtime_ns, st.st_size)
 
     async def __call__(self, args: list[str], timeout: float, raw: bool = False) -> Any:
         """Run one command. `raw=True` returns stdout text (e.g. `fetch` prints
-        Markdown for arXiv papers); otherwise stdout is parsed as JSON."""
+        Markdown for arXiv papers); otherwise stdout is parsed as JSON.
+        `settings get` is answered from memory while user_settings.json is unchanged:
+        it is called on every page load and once a minute by the full-text worker."""
+        cacheable = self._settings_file is not None and args == ["settings", "get"] and not raw
+        if cacheable:
+            stamp = self._settings_stamp()
+            if self._settings is not None and self._settings[0] == stamp:
+                return copy.deepcopy(self._settings[1])
+        queued = time.monotonic()
         async with self._lock:
+            if cacheable:
+                stamp = self._settings_stamp()
+            elif args[:1] in (["settings"], ["restore"]):
+                self._settings = None
             start = time.monotonic()
+            waited = (start - queued) * 1000
             try:
                 out = await self._run(args, timeout, raw)
             except CLIError as e:
@@ -74,10 +99,25 @@ class LinxivCLI:
                 # Not found / invalid input are normal answers; the rest is a failure.
                 level = logging.INFO if e.status in (400, 404) else logging.WARNING
                 log.log(
-                    level, "linxiv %s -> %d in %.0f ms: %s", redact(args), e.status, ms, e.message
+                    level,
+                    "linxiv %s -> %d in %.0f ms (waited %.0f ms): %s",
+                    redact(args),
+                    e.status,
+                    ms,
+                    waited,
+                    e.message,
                 )
                 raise
-            log.debug("linxiv %s ok in %.0f ms", redact(args), (time.monotonic() - start) * 1000)
+            log.debug(
+                "linxiv %s ok in %.0f ms (waited %.0f ms)",
+                redact(args),
+                (time.monotonic() - start) * 1000,
+                waited,
+            )
+            if cacheable:
+                self._settings = (stamp, copy.deepcopy(out))
+            elif args[:1] in (["settings"], ["restore"]):
+                self._settings = None
             return out
 
     async def _run(self, args: list[str], timeout: float, raw: bool) -> Any:

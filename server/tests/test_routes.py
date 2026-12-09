@@ -30,7 +30,7 @@ def test_list_passes_sort_and_pages_with_total(client, fake):
     fake.on("list", result=fixture("list.json"))
     r = client.get("/api/papers", params={"limit": 5, "category": "cs.CL", "dir": "asc"})
     assert r.json()[0]["source_id"] == "arxiv:1706.03762"
-    assert fake.calls[-1] == ["list", "--sort", "published", "--category", "cs.CL", "--dir", "asc"]
+    assert fake.calls[-1] == ["list", "--sort", "published"]
     total = len(fixture("list.json"))
     assert r.headers["X-Total-Count"] == str(total)
     page = client.get("/api/papers", params={"limit": 1, "offset": 1})
@@ -468,11 +468,11 @@ def test_filtered_list_cached_until_db_changes(client, fake, settings):
     client.get("/api/papers", params={"q": "attention"})
     client.get("/api/papers", params={"q": "other", "tag": "ml"})
     assert len(lists()) == 1
-    client.get("/api/papers", params={"q": "other", "sort": "title"})
-    assert len(lists()) == 2
+    client.get("/api/papers", params={"q": "other", "sort": "title", "dir": "desc"})
+    assert len(lists()) == 1
     (settings.data_dir / "papers.db").write_bytes(b"changed")
     r = client.get("/api/papers", params={"q": "attention"})
-    assert len(lists()) == 3
+    assert len(lists()) == 2
     assert [p["source_id"] for p in r.json()] == ["arxiv:1"]
 
 
@@ -530,3 +530,76 @@ def test_list_and_get_add_pdf_file_and_title_flag(client, fake, settings):
     fake.on("paper", "get", result=paper)
     got = client.get("/api/papers/arxiv:1706.03762").json()
     assert (got["pdf_file"], got["title_suspect"]) == (attention["pdf_file"], False)
+
+
+def test_list_sorts_like_the_cli(client, fake):
+    rows = [
+        ("a", 1, 3, "beta", "2020-01-01"),
+        ("b", 2, 1, "Alpha", "0001-01-01"),
+        ("c", 3, 2, "Éclair", "2021-05-05"),
+        ("d", 4, 4, "alpha", "2020-01-01"),
+    ]
+    keys = ("source_id", "paper_id", "source_fk", "title", "published")
+    papers = [dict(zip(keys, r, strict=True)) for r in rows]
+    fake.on("list", result=papers)
+
+    def ids(**params):
+        return [p["source_id"] for p in client.get("/api/papers", params=params).json()]
+
+    # The list comes newest first from the CLI and is used as is.
+    fake.on("list", result=[papers[i] for i in (2, 3, 0, 1)])
+    assert ids() == ["c", "d", "a", "b"]
+    # Oldest first: undated last, ties by paper_id.
+    assert ids(dir="asc") == ["a", "d", "c", "b"]
+    assert ids(sort="added") == ["d", "a", "c", "b"]
+    assert ids(sort="added", dir="asc") == ["b", "c", "a", "d"]
+    # SQLite NOCASE folds ASCII only, so "É" sorts after the Latin letters.
+    assert ids(sort="title") == ["b", "d", "a", "c"]
+    assert ids(sort="title", dir="desc") == ["c", "a", "d", "b"]
+    assert ids(category="none") == []
+    assert len([c for c in fake.calls if c[0] == "list"]) == 1
+
+
+def _papers_db(path):
+    import sqlite3
+
+    conn = sqlite3.connect(path)
+    conn.executescript(
+        """
+        CREATE TABLE PAPER_ROOTS (SOURCE_FK INTEGER PRIMARY KEY, SOURCE_ID TEXT, STATUS TEXT);
+        CREATE TABLE PAPER (PAPER_ID INTEGER PRIMARY KEY, SOURCE_ID TEXT, VERSION INTEGER,
+            TITLE TEXT, CATEGORY TEXT, HAS_PDF BOOL, CREATED_AT TEXT, UPDATED_AT TEXT,
+            SOURCE_FK INTEGER);
+        CREATE TABLE PAPER_META (PAPER_ID INTEGER PRIMARY KEY, URL TEXT, PUBLISHED TEXT,
+            UPDATED TEXT, CATEGORIES TEXT, DOI TEXT, JOURNAL_REF TEXT, COMMENT TEXT,
+            SUMMARY TEXT, PROVIDER TEXT, PDF_PATH TEXT, FULL_TEXT TEXT,
+            DOWNLOADED_SOURCE BOOL, AUTHORS TEXT, TAGS TEXT);
+        INSERT INTO PAPER_ROOTS VALUES (1, 'arxiv:1', 'active');
+        INSERT INTO PAPER VALUES (1, 'arxiv:1', 1, 'T', 'cs', 0, 'x', 'x', 1);
+        INSERT INTO PAPER_META (PAPER_ID, TAGS) VALUES (1, '["ml"]');
+        CREATE VIEW papers AS SELECT * FROM PAPER;
+        """
+    )
+    conn.commit()
+    return conn
+
+
+def test_list_cache_survives_view_rebuild(client, fake, settings):
+    fake.on("list", result=fixture("list.json"))
+    conn = _papers_db(settings.data_dir / "papers.db")
+    lists = lambda: [c for c in fake.calls if c[0] == "list"]  # noqa: E731
+    client.get("/api/papers")
+    # What every `linxiv` run does: rewrite the views, no paper changes.
+    conn.executescript("DROP VIEW papers; CREATE VIEW papers AS SELECT * FROM PAPER;")
+    client.get("/api/papers")
+    assert len(lists()) == 1
+    conn.executescript("UPDATE PAPER_META SET FULL_TEXT = 'body';")
+    client.get("/api/papers")
+    assert len(lists()) == 1
+    conn.executescript("""UPDATE PAPER_META SET TAGS = '["ml","new"]';""")
+    client.get("/api/papers")
+    assert len(lists()) == 2
+    conn.executescript("UPDATE PAPER_ROOTS SET STATUS = 'deleted';")
+    client.get("/api/papers")
+    assert len(lists()) == 3
+    conn.close()
