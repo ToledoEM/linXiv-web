@@ -11,7 +11,7 @@ ARG LINXIV_REF=v0.7.4
 ARG LINXIV_SRC=git
 
 # --- linXiv source: pinned upstream tag (default) ---
-FROM rust:1-bookworm@sha256:75d26c23c24cc6ea1cdabf0714a6bff8fd7bf3248716043fd7ae86dac7f41b94 AS linxiv-src-git
+FROM rust:1-bookworm@sha256:e8e9a26557403bec5a37ba8b0c3f57ec0992f984ade7dee820071ab418a86b85 AS linxiv-src-git
 ARG LINXIV_REF
 RUN git clone --depth 1 --branch "${LINXIV_REF}" \
       --recurse-submodules --shallow-submodules \
@@ -25,7 +25,7 @@ COPY --from=linxiv-local src-tauri/ /src/src-tauri/
 FROM linxiv-src-${LINXIV_SRC} AS linxiv-src
 
 # --- Stage 1: build the linxiv CLI and MCP server (Tauri-free crates, no webkit/gtk) ---
-FROM rust:1-bookworm@sha256:75d26c23c24cc6ea1cdabf0714a6bff8fd7bf3248716043fd7ae86dac7f41b94 AS cli-build
+FROM rust:1-bookworm@sha256:e8e9a26557403bec5a37ba8b0c3f57ec0992f984ade7dee820071ab418a86b85 AS cli-build
 WORKDIR /src
 COPY --from=linxiv-src /src/scripts/ scripts/
 # Runtime dlopen'd PDF library (PDF import metadata extraction).
@@ -55,7 +55,7 @@ ENTRYPOINT ["linxiv"]
 
 # --- Server tests + lint, with the real CLI for the integration test ---
 #   docker build --target server-test .
-FROM python:3.15-slim-bookworm@sha256:498829c717b1e59fc42f0e7865eafe4e04ca0f70a3769d4ae70ba218df54507c AS server-test
+FROM python:3.15-slim-bookworm@sha256:703fe652e2a2e47adbeaad9e7513221004a80f013c7c2e01a5ddccf2854c43cc AS server-test
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
        libpango-1.0-0 libpangoft2-1.0-0 libharfbuzz0b fonts-dejavu-core \
@@ -82,7 +82,7 @@ COPY web/ ./
 RUN npm run build
 
 # --- Stage 3: Python runtime ---
-FROM python:3.15-slim-bookworm@sha256:498829c717b1e59fc42f0e7865eafe4e04ca0f70a3769d4ae70ba218df54507c AS runtime
+FROM python:3.15-slim-bookworm@sha256:703fe652e2a2e47adbeaad9e7513221004a80f013c7c2e01a5ddccf2854c43cc AS runtime
 # Pango + a font: WeasyPrint renders starred repositories' READMEs to PDF.
 RUN apt-get update \
     && apt-get install -y --no-install-recommends ca-certificates \
