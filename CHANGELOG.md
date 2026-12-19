@@ -4,6 +4,8 @@ All notable changes to linXiv-web are documented here.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). The version is `server/pyproject.toml` `version`; images are published to `ghcr.io/toledoem/linxiv-web:<version>`.
 
+Dependency updates merged from Dependabot pull requests are listed too, but not all of them: some development-only bumps, such as linters, are left out.
+
 ## [Unreleased]
 
 ### Added
@@ -15,7 +17,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - The Library opens and re-sorts faster. The server keeps the paper list until a paper in it changes and sorts it for every column and direction, so changing the order no longer waits for linXiv. The server also reuses settings until they change, and the browser asks for them once per page load instead of three times. With about 6,700 papers, a sort change took about 0.8 s before and under 20 ms now.
 - Server log lines for linXiv calls show how long each call waited for the previous one (`waited N ms`).
 - Docs: the README is shorter. It keeps the overview and the install from the published image, and links to the documentation site for everything else.
-- Dependencies: FastAPI 0.166.0, cryptography 51.0.1 (a new major version), httpx 0.29.0 and rapidfuzz 3.14.7 on the server; vite 8.4.2, `@vitejs/plugin-react` 6.3.1, eslint 10.16.0, `typescript-eslint` 8.75.0 and globals 17.15.0 in the web app, with vitest and `@vitest/coverage-v8` 5.1.2, `@types/node` 26.6.11 and `@types/react` 19.3.3 for tests and types; new digests for the Rust, Python and Node base images; GitHub Actions `setup-node` 7.2.0, `cspell-action` 9.3.0 and `setup-uv` 10.4.2.
+- Dependencies: FastAPI 0.168.1, cryptography 51.0.1 (a new major version), httpx 0.29.0 and rapidfuzz 3.14.7 on the server; cytoscape 3.35.1, vite 8.4.4, `@vitejs/plugin-react` 6.3.1, eslint 10.17.0, `typescript-eslint` 8.76.0 and globals 17.15.0 in the web app, with vitest and `@vitest/coverage-v8` 5.1.2, jsdom 31.3.0, `@types/node` 26.6.12 and `@types/react` 19.3.4 for tests and types; new digests for the Rust, Python and Node base images; GitHub Actions `setup-node` 7.2.0, `cspell-action` 10.0.0 (a new major version), `setup-uv` 10.4.2 and CodeQL 4.39.7.
 
 ### Fixed
 - The paper page no longer shows a stray "0" above **Find repositories** for papers without a DOI, journal, comment, link or repository.
@@ -23,7 +25,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Security
 - Updated `minimatch` to 11.0.10 (GHSA-cf2h-pxjq-68xw, GHSA-c859-jr93-m5j4, GHSA-hqmv-qgp3-jx75) and `cross-spawn` to 7.1.2 (GHSA-ghv9-86vm-4v8m, GHSA-m6qr-m48x-3xhh). Only the web development tools use them; they are not in the image.
-- Updated `pypdf` to 7.3.1 (was 7.1.1). It sets more limits on the memory and work a hostile PDF can use.
+- Updated `semver` to 6.3.2 (GHSA-rfgr-cjwv-66j6). Only the web development tools use it; it is not in the image.
+- Updated `pypdf` to 7.4.0 (was 7.1.1). It sets more limits on the memory and work a hostile PDF can use.
 
 ## [0.2.0] - 2026-11-28
 
