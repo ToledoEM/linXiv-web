@@ -35,7 +35,7 @@ describe('ReplacePdf', () => {
     await waitFor(() => expect(onReplaced).toHaveBeenCalledTimes(1))
     expect(put.mock.calls[0][1].name).toBe('new.pdf')
     expect(index).not.toHaveBeenCalled()
-    expect(screen.queryByRole('dialog')).toBeNull()
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
   })
 
   it('uploads nothing on Cancel', () => {
