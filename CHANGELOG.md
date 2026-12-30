@@ -24,9 +24,11 @@ Dependency updates merged from Dependabot pull requests are listed too, but not 
 - Docs: the paper page guide describes how **Delete PDF** asks for confirmation; it still mentioned a 5 second wait.
 
 ### Security
-- Updated `minimatch` to 11.0.10 (GHSA-cf2h-pxjq-68xw, GHSA-c859-jr93-m5j4, GHSA-hqmv-qgp3-jx75) and `cross-spawn` to 7.1.2 (GHSA-ghv9-86vm-4v8m, GHSA-m6qr-m48x-3xhh). Only the web development tools use them; they are not in the image.
+- Updated `es-toolkit` to 1.54.0 (GHSA-mc5p-3gj7-h877). The PDF reader (`react-pdf`) depends on it but does not use the affected `template` function.
+- Updated `minimatch` to 11.0.31 (GHSA-cf2h-pxjq-68xw, GHSA-c859-jr93-m5j4, GHSA-hqmv-qgp3-jx75, GHSA-p9q2-3w37-w9wr) and `cross-spawn` to 7.1.2 (GHSA-ghv9-86vm-4v8m, GHSA-m6qr-m48x-3xhh). Only the web development tools use them; they are not in the image.
 - Updated `semver` to 6.3.2 (GHSA-rfgr-cjwv-66j6). Only the web development tools use it; it is not in the image.
 - Updated `pypdf` to 7.4.0 (was 7.1.1). It sets more limits on the memory and work a hostile PDF can use.
+- Pillow 13.0.0 has a known crash in its `ImageMath` module (CVE-2026-137940) and no fixed release yet. linXiv-web does not use that module. The dependency audit in CI skips this one advisory until Pillow 13.1.0.
 
 ## [0.2.0] - 2026-11-28
 

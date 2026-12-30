@@ -38,4 +38,6 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
       - run: uv export --frozen --no-dev --no-emit-project --no-header -o "$RUNNER_TEMP/req.txt"
-      - run: uvx pip-audit -r "$RUNNER_TEMP/req.txt" --disable-pip --require-hashes --progress-spinner off
+      # CVE-2026-137940: no fixed Pillow release yet. It is in ImageMath, which neither
+      # the server nor WeasyPrint uses. Drop the ignore once Pillow 13.1.0 is locked.
+      - run: uvx pip-audit -r "$RUNNER_TEMP/req.txt" --disable-pip --require-hashes --progress-spinner off --ignore-vuln CVE-2026-137940
