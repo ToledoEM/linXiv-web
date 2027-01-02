@@ -11,7 +11,7 @@ ARG LINXIV_REF=v0.7.4
 ARG LINXIV_SRC=git
 
 # --- linXiv source: pinned upstream tag (default) ---
-FROM rust:1-bookworm@sha256:e8e9a26557403bec5a37ba8b0c3f57ec0992f984ade7dee820071ab418a86b85 AS linxiv-src-git
+FROM rust:1-bookworm@sha256:2c873f08f668851095c2df73442a1a3097ba696d5a3ad46b05b52b69cf6b2e19 AS linxiv-src-git
 ARG LINXIV_REF
 RUN git clone --depth 1 --branch "${LINXIV_REF}" \
       --recurse-submodules --shallow-submodules \
@@ -25,7 +25,7 @@ COPY --from=linxiv-local src-tauri/ /src/src-tauri/
 FROM linxiv-src-${LINXIV_SRC} AS linxiv-src
 
 # --- Stage 1: build the linxiv CLI and MCP server (Tauri-free crates, no webkit/gtk) ---
-FROM rust:1-bookworm@sha256:e8e9a26557403bec5a37ba8b0c3f57ec0992f984ade7dee820071ab418a86b85 AS cli-build
+FROM rust:1-bookworm@sha256:2c873f08f668851095c2df73442a1a3097ba696d5a3ad46b05b52b69cf6b2e19 AS cli-build
 WORKDIR /src
 COPY --from=linxiv-src /src/scripts/ scripts/
 # Runtime dlopen'd PDF library (PDF import metadata extraction).
